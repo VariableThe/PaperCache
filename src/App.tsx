@@ -9,6 +9,7 @@ import { KeybindsModal } from './components/KeybindsModal'
 
 import { useAppStore } from './store/useAppStore'
 import { useSettingsStore } from './store/useSettingsStore'
+import { fontStack } from './lib/fonts'
 import { useTimerStore } from './store/useTimerStore'
 import { listen } from '@tauri-apps/api/event'
 
@@ -47,8 +48,15 @@ function App() {
   const showKeybindsModal = useAppStore((state) => state.showKeybindsModal)
   const setShowKeybindsModal = useAppStore((state) => state.setShowKeybindsModal)
 
-  const { themePreset, fontFamily, showRulings, bgType, bgColor, bgImage, textColor, numColor } =
-    useSettingsStore()
+  const themePreset = useSettingsStore((s) => s.themePreset)
+  const fontFamily = useSettingsStore((s) => fontStack(s.fontFamily))
+  const noteFontFamily = useSettingsStore((s) => fontStack(s.noteFontFamily))
+  const showRulings = useSettingsStore((s) => s.showRulings)
+  const bgType = useSettingsStore((s) => s.bgType)
+  const bgColor = useSettingsStore((s) => s.bgColor)
+  const bgImage = useSettingsStore((s) => s.bgImage)
+  const textColor = useSettingsStore((s) => s.textColor)
+  const numColor = useSettingsStore((s) => s.numColor)
 
   const editorRef = useRef<EditorRef>(null)
 
@@ -158,6 +166,8 @@ function App() {
   const containerStyle: React.CSSProperties = {
     fontFamily: fontFamily,
     '--font-family': fontFamily,
+    '--note-font-family': noteFontFamily,
+    '--heading': fontFamily,
   } as React.CSSProperties
 
   if (bgType === 'color') {
@@ -228,6 +238,7 @@ function App() {
             textColor={textColor}
             bgColor={bgColor}
             accentColor={numColor}
+            interfaceFont={fontFamily}
             onNodeClick={(nodeId) => {
               const index = notes.findIndex((n) => n.id === nodeId)
               if (index !== -1) {
@@ -239,7 +250,7 @@ function App() {
         </Suspense>
       )}
 
-      <Editor ref={editorRef} />
+      <Editor ref={editorRef} noteFontFamily={noteFontFamily} />
 
       {showSettingsModal && (
         <div

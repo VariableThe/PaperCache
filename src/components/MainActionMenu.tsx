@@ -11,7 +11,9 @@ export function MainActionMenu() {
   const setShowTimersView = useAppStore((state) => state.setShowTimersView)
   const setShowSettingsModal = useAppStore((state) => state.setShowSettingsModal)
 
-  const { bgType, bgColor, textColor, fontFamily } = useSettingsStore()
+  const bgType = useSettingsStore((s) => s.bgType)
+  const bgColor = useSettingsStore((s) => s.bgColor)
+  const textColor = useSettingsStore((s) => s.textColor)
 
   if (!showMainActionMenu) return null
 
@@ -32,7 +34,6 @@ export function MainActionMenu() {
         borderRadius: 8,
         boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
         zIndex: 100,
-        fontFamily: fontFamily,
       }}
     >
       <button
