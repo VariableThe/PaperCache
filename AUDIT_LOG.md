@@ -2,6 +2,9 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-07 (Desktop typography controls)
+**Change:** Add independent size and weight controls for the desktop interface and notes, including the active note title. Keep saved families and existing default sizes, and remeasure the editor after typography changes.
+
 ## 2026-12-07 (Release verifier on Ubuntu)
 **Change:** Use the checksum-pinned upstream Minisign 2.0.0 binary in the publish job because GitHub's Ubuntu 22.04 runner could not install minisign from apt. Installer targets, embedded public key and verification requirements are unchanged.
 

@@ -1,13 +1,33 @@
 import { useId } from 'react'
-import { FONT_PRESETS, fontStack, isFontPreset } from '../lib/fonts'
+import {
+  FONT_PRESETS,
+  FONT_SIZE_MIN,
+  FONT_SIZE_MAX,
+  FONT_WEIGHT_MIN,
+  FONT_WEIGHT_MAX,
+  fontStack,
+  isFontPreset,
+} from '../lib/fonts'
 
 interface FontPreferenceProps {
   label: string
   value: string
+  size: number
+  weight: number
+  onSizeChange: (value: number) => void
+  onWeightChange: (value: number) => void
   onChange: (value: string) => void
 }
 
-export function FontPreference({ label, value, onChange }: FontPreferenceProps) {
+export function FontPreference({
+  label,
+  value,
+  size,
+  weight,
+  onSizeChange,
+  onWeightChange,
+  onChange,
+}: FontPreferenceProps) {
   const id = useId()
   const custom = !isFontPreset(value)
 
@@ -46,7 +66,32 @@ export function FontPreference({ label, value, onChange }: FontPreferenceProps) 
           </small>
         </>
       )}
-      <p style={{ fontFamily: fontStack(value) }}>Quick notes, clear thoughts.</p>
+      <label htmlFor={`${id}-size`}>
+        {label} size ({size}%)
+      </label>
+      <input
+        id={`${id}-size`}
+        type="range"
+        min={FONT_SIZE_MIN}
+        max={FONT_SIZE_MAX}
+        value={size}
+        onChange={(e) => onSizeChange(e.target.valueAsNumber)}
+      />
+      <label htmlFor={`${id}-weight`}>
+        {label} weight ({weight})
+      </label>
+      <input
+        id={`${id}-weight`}
+        type="range"
+        min={FONT_WEIGHT_MIN}
+        max={FONT_WEIGHT_MAX}
+        step={50}
+        value={weight}
+        onChange={(e) => onWeightChange(e.target.valueAsNumber)}
+      />
+      <p style={{ fontFamily: fontStack(value), fontSize: `${size}%`, fontWeight: weight }}>
+        Quick notes, clear thoughts.
+      </p>
     </div>
   )
 }

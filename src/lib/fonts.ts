@@ -33,3 +33,22 @@ export function fontStack(value: unknown): string {
   const escaped = font.replace(/[\\"]/g, '\\$&')
   return `"${escaped}", ${DEFAULT_FONT}`
 }
+
+export const FONT_SIZE_DEFAULT = 100
+export const FONT_SIZE_MIN = 75
+export const FONT_SIZE_MAX = 150
+export const FONT_WEIGHT_DEFAULT = 400
+export const FONT_WEIGHT_MIN = 100
+export const FONT_WEIGHT_MAX = 900
+
+export function normalizeFontSize(value: number) {
+  return Number.isFinite(value)
+    ? Math.round(Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, value)))
+    : FONT_SIZE_DEFAULT
+}
+
+export function normalizeFontWeight(value: number) {
+  return Number.isFinite(value)
+    ? Math.round(Math.min(FONT_WEIGHT_MAX, Math.max(FONT_WEIGHT_MIN, value)))
+    : FONT_WEIGHT_DEFAULT
+}
