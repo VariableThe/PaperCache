@@ -1,4 +1,11 @@
-import { useCallback, useRef, useEffect, forwardRef, useImperativeHandle } from 'react'
+import {
+  useCallback,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  forwardRef,
+  useImperativeHandle,
+} from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { ViewUpdate } from '@codemirror/view'
 import { useAppStore } from '../store/useAppStore'
@@ -17,7 +24,11 @@ export interface EditorRef {
   view?: EditorView
 }
 
-export const Editor = forwardRef<EditorRef>((_props, ref) => {
+interface EditorProps {
+  noteFontFamily: string
+}
+
+export const Editor = forwardRef<EditorRef, EditorProps>(({ noteFontFamily }, ref) => {
   const notes = useAppStore((state) => state.notes)
   const setNotes = useAppStore((state) => state.setNotes)
   const currentNoteIndex = useAppStore((state) => state.currentNoteIndex)
@@ -39,6 +50,10 @@ export const Editor = forwardRef<EditorRef>((_props, ref) => {
       }
     },
   }))
+
+  useLayoutEffect(() => {
+    editorRef.current?.view?.requestMeasure()
+  }, [noteFontFamily])
 
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
