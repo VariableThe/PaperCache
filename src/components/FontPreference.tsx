@@ -89,7 +89,13 @@ export function FontPreference({
         value={weight}
         onChange={(e) => onWeightChange(e.target.valueAsNumber)}
       />
-      <p style={{ fontFamily: fontStack(value), fontSize: `${size}%`, fontWeight: weight }}>
+      <p
+        style={{
+          fontFamily: fontStack(value),
+          fontSize: `${(16 * size) / 100}px`,
+          fontWeight: weight,
+        }}
+      >
         Quick notes, clear thoughts.
       </p>
     </div>

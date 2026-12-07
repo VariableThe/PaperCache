@@ -92,6 +92,8 @@ export default function Settings({ onClose }: { onClose?: () => void }) {
   }, [])
 
   // Appearance State
+  const savedInterfaceScale = useSettingsStore((s) => normalizeFontSize(s.interfaceFontSize) / 100)
+  const savedInterfaceWeight = useSettingsStore((s) => normalizeFontWeight(s.interfaceFontWeight))
   const initialSettings = useSettingsStore.getState()
   const [fontFamily, setFontFamily] = useState(initialSettings.fontFamily)
   const [noteFontFamily, setNoteFontFamily] = useState(initialSettings.noteFontFamily)
@@ -202,12 +204,17 @@ export default function Settings({ onClose }: { onClose?: () => void }) {
   return (
     <div
       className="settings-container"
-      style={{
-        fontFamily: fontStack(fontFamily),
-        width: '100%',
-        maxWidth: '800px',
-        margin: '0 auto',
-      }}
+      style={
+        {
+          fontFamily: fontStack(fontFamily),
+          fontSize: `${16 * savedInterfaceScale}px`,
+          fontWeight: savedInterfaceWeight,
+          '--interface-font-scale': savedInterfaceScale,
+          width: '100%',
+          maxWidth: '800px',
+          margin: '0 auto',
+        } as React.CSSProperties
+      }
     >
       <div className="settings-header">
         <h2>Settings</h2>

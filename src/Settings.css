@@ -8,6 +8,11 @@
   box-sizing: border-box;
 }
 
+.settings-container :is(button, input, select, textarea) {
+  font-family: inherit;
+  font-weight: inherit;
+}
+
 .settings-header {
   margin-bottom: 30px;
   text-align: center;
