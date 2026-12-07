@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Keep keyboard note search usable when results change, and keep note actions attached to the note whose menu was opened.
+
 ## [v0.6.0] - 2026-12-07
 
 ### Added
