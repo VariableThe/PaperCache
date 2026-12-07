@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Desktop reminders:** Reminders still schedule and appear when the local reminder cache is unreadable or cannot be written.
 - Keep keyboard note search usable when results change, and keep note actions attached to the note whose menu was opened.
 - The active note title and rename field use the note font instead of the interface font.
+- **Safe-storage key handling**: PaperCache now creates a master encryption key only when the OS keyring confirms that no key exists. Keyring access failures are surfaced instead of replacing the key and making existing encrypted data unreadable.
 
 ## [v0.6.0] - 2026-12-07
 
