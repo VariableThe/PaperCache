@@ -40,6 +40,7 @@ interface GraphViewProps {
   textColor: string
   bgColor: string
   accentColor: string
+  interfaceFont: string
 }
 
 interface GraphNode {
@@ -86,6 +87,7 @@ export default function GraphView({
   textColor,
   bgColor,
   accentColor,
+  interfaceFont,
 }: GraphViewProps) {
   const fgRef = useRef<ForceGraphMethods<GraphNode, GraphLink>>(null)
 
@@ -320,10 +322,10 @@ export default function GraphView({
           ? gNode.name.slice(0, MAX_NAME_LENGTH - 3) + '…'
           : gNode.name
       ctx.fillStyle = textColor
-      ctx.font = `bold ${LABEL_FONT_SIZE}px sans-serif`
+      ctx.font = `bold ${LABEL_FONT_SIZE}px ${interfaceFont}`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.fillText(displayName, LABEL_CANVAS_WIDTH / 2, LABEL_CANVAS_HEIGHT / 2)
+      ctx.fillText(displayName, LABEL_CANVAS_WIDTH / 2, LABEL_CANVAS_HEIGHT / 2, LABEL_CANVAS_WIDTH)
       const tex = new THREE.CanvasTexture(canvas)
       const labelMat = new THREE.SpriteMaterial({
         map: tex,
@@ -339,7 +341,7 @@ export default function GraphView({
 
       return group
     },
-    [accentColor, textColor]
+    [accentColor, textColor, interfaceFont]
   )
 
   function fuzzyMatch(text: string, query: string): boolean {

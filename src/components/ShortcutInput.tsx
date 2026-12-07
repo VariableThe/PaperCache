@@ -99,7 +99,7 @@ export function ShortcutInput({
                   color: '#f8fafc',
                   fontSize: '12px',
                   fontWeight: 600,
-                  fontFamily: 'system-ui, -apple-system, sans-serif',
+                  fontFamily: 'inherit',
                   flexShrink: 0,
                 }}
               >

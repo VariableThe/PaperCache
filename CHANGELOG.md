@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Separate desktop fonts:** Choose independent fonts for the interface and the actual note text. Use a preset or type the family name of an installed font. Existing font choices are preserved.
+
 
 ## [v0.5.9] - 2026-07-01
 
