@@ -1,49 +1,115 @@
 name: Release
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Exact package version on main (example: 0.6.0)'
+        required: true
+        type: string
+      commit:
+        description: 'Exact reviewed main commit SHA'
+        required: true
+        type: string
+
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: papercache-desktop-release
+  cancel-in-progress: false
+
 jobs:
-  create-tag:
-    runs-on: ubuntu-latest
+  verify:
+    if: github.ref == 'refs/heads/main' && inputs.commit == github.sha
+    uses: ./.github/workflows/ci.yml
+
+  stage:
+    needs: verify
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
     outputs:
-      new_tag: ${{ steps.get_version.outputs.new_tag }}
-      new_version: ${{ steps.get_version.outputs.new_version }}
+      tag: ${{ steps.draft.outputs.tag }}
+      version: ${{ steps.draft.outputs.version }}
+      sha: ${{ steps.draft.outputs.sha }}
+      id: ${{ steps.draft.outputs.id }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - name: Get version from package.json
-        id: get_version
+      - name: Verify the exact checkout and create or resume an unpublished draft
+        id: draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_VERSION: ${{ inputs.version }}
         run: |
-          VERSION=$(node -p "require('./package.json').version")
-          echo "new_version=$VERSION" >> $GITHUB_OUTPUT
-          echo "new_tag=v$VERSION" >> $GITHUB_OUTPUT
-          
-      - name: Create and push tag
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "v${{ steps.get_version.outputs.new_version }}" -m "Release v${{ steps.get_version.outputs.new_version }}" || echo "Tag already exists"
-          git push origin "v${{ steps.get_version.outputs.new_version }}" || echo "Tag already pushed"
+          set -euo pipefail
+          plan=$(node scripts/release-plan.mjs)
+          new_version=$(sed -n 's/^new_version=//p' <<<"$plan")
+          new_tag=$(sed -n 's/^new_tag=//p' <<<"$plan")
+          release_sha=$(sed -n 's/^release_sha=//p' <<<"$plan")
+          needs_tag=$(sed -n 's/^needs_tag=//p' <<<"$plan")
+          build_release=$(sed -n 's/^build_release=//p' <<<"$plan")
+          test "$new_version" = "$EXPECTED_VERSION"
+          test "$build_release" = true
+          test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$release_sha"
+          notes="notes/New Features in v${new_version}.md"
+          test -s "$notes"
 
-  build-and-release:
-    needs: create-tag
+          # Enumerate matching releases with an authenticated, failure-sensitive API
+          # call; a network error must not be mistaken for an absent release.
+          releases=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+          matches=$(jq -ce --arg tag "$new_tag" '[.[][] | select(.tag_name == $tag)]' <<<"$releases")
+          count=$(jq 'length' <<<"$matches")
+          if [[ "$count" != 0 ]]; then
+            id=$(jq -er 'select(length == 1) | .[0] | select(.draft == true and .prerelease == false) | .id' <<<"$matches")
+          fi
+          if [[ "$needs_tag" == true ]]; then
+            test "$count" = 0
+            git tag "$new_tag" "$release_sha"
+            git push origin "refs/tags/$new_tag"
+          fi
+          git fetch --no-tags origin "refs/tags/$new_tag"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$release_sha"
+          if [[ "$count" == 0 ]]; then
+            gh release create "$new_tag" --verify-tag --draft --title "PaperCache $new_tag" --notes-file "$notes"
+            id=$(gh release view "$new_tag" --json databaseId,isDraft --jq 'select(.isDraft == true) | .databaseId')
+          fi
+          [[ "$id" =~ ^[0-9]+$ ]]
+          {
+            echo "tag=$new_tag"
+            echo "version=$new_version"
+            echo "sha=$release_sha"
+            echo "id=$id"
+          } >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: stage
+    permissions:
+      contents: write
     strategy:
+      fail-fast: false
       matrix:
         os: [macos-latest, ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
+          ref: ${{ needs.stage.outputs.sha }}
           persist-credentials: false
-      
+      - name: Refuse to upload to a published or mismatched release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.stage.outputs.id }}
+          TAG: ${{ needs.stage.outputs.tag }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" |
+            jq -e --arg tag "$TAG" '.draft == true and .prerelease == false and .tag_name == $tag'
       - name: Install Rust
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
           toolchain: stable
-        
+
       - name: Install dependencies (Ubuntu only)
         if: startsWith(matrix.os, 'ubuntu')
         run: |
@@ -53,9 +119,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-          
+
       - run: npm ci
-        
+
       - name: Sanitize Tauri Signing Key
         shell: bash
         env:
@@ -67,22 +133,68 @@ jobs:
           echo "$CLEAN_KEY" >> $GITHUB_ENV
           echo "EOF" >> $GITHUB_ENV
 
-      - name: Build and Upload Tauri App
-        uses: tauri-apps/tauri-action@fce9c6108b31ea247710505d3aaaa893ee6768d4 # v0
+      - name: Build and sign draft assets
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # action-v0.6.2
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ env.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ needs.create-tag.outputs.new_tag }}
-          releaseName: 'PaperCache ${{ needs.create-tag.outputs.new_tag }}'
-          releaseBody: 'See the assets to download this version and install.'
-          releaseDraft: false
-          prerelease: false
-          updaterJsonPreferNsis: true
+          releaseId: ${{ needs.stage.outputs.id }}
+          tagName: ${{ needs.stage.outputs.tag }}
+          args: -- --locked
+          includeUpdaterJson: false
+
+  publish:
+    needs: [stage, package]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ needs.stage.outputs.sha }}
+          persist-credentials: false
+      - name: Verify draft assets and publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.stage.outputs.id }}
+          TAG: ${{ needs.stage.outputs.tag }}
+          VERSION: ${{ needs.stage.outputs.version }}
+          RELEASE_SHA: ${{ needs.stage.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "refs/tags/$TAG"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$RELEASE_SHA"
+          tmp=$(mktemp -d)
+          sudo apt-get update
+          sudo apt-get install -y minisign
+          gh release download "$TAG" --dir "$tmp" --pattern '*.sig' --pattern '*.tar.gz' --pattern '*.AppImage' --pattern '*.deb' --pattern '*.exe' --pattern '*.msi' --pattern '*.zip'
+          jq -r '.plugins.updater.pubkey' src-tauri/tauri.conf.json | base64 -d > "$tmp/updater.pub"
+          artifacts=(
+            PaperCache_aarch64.app.tar.gz
+            "PaperCache_${VERSION}_amd64.AppImage"
+            "PaperCache_${VERSION}_amd64.AppImage.tar.gz"
+            "PaperCache_${VERSION}_amd64.deb"
+            "PaperCache_${VERSION}_x64-setup.exe"
+            "PaperCache_${VERSION}_x64-setup.nsis.zip"
+            "PaperCache_${VERSION}_x64_en-US.msi"
+          )
+          for artifact in "${artifacts[@]}"; do
+            base64 -d "$tmp/$artifact.sig" > "$tmp/signature.minisig"
+            minisign -Vm "$tmp/$artifact" -p "$tmp/updater.pub" -x "$tmp/signature.minisig"
+          done
+          cp "notes/New Features in v${VERSION}.md" "$tmp/notes.md"
+          node scripts/verify-release-assets.mjs "$tmp" "$TAG" "$VERSION" "$GITHUB_REPOSITORY" create
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" | jq -e --arg tag "$TAG" '.draft == true and .tag_name == $tag' >/dev/null
+          gh release upload "$TAG" "$tmp/latest.json" --clobber
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > "$tmp/release.json"
+          node scripts/verify-release-assets.mjs "$tmp" "$TAG" "$VERSION" "$GITHUB_REPOSITORY"
+          gh release edit "$TAG" --draft=false --latest
 
   update-homebrew:
-    needs: [create-tag, build-and-release]
+    needs: [stage, publish]
     runs-on: macos-latest
     steps:
       - name: Checkout Homebrew Tap
@@ -96,19 +208,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          VERSION=${{ needs.create-tag.outputs.new_version }}
+          VERSION=${{ needs.stage.outputs.version }}
           gh release download v$VERSION --pattern "*aarch64.app.tar.gz" --repo $GITHUB_REPOSITORY
-          
+
           # Calculate SHA256 of the downloaded archive
           APP_FILE=$(ls *aarch64.app.tar.gz | head -n 1)
           SHA256=$(shasum -a 256 "$APP_FILE" | awk '{ print $1 }')
-          
+
           # Update the rb file
           cd homebrew-tap
           sed -i '' "s/url .*/url \"https:\/\/github.com\/VariableThe\/PaperCache\/releases\/download\/v$VERSION\/$APP_FILE\"/" Casks/papercache.rb
           sed -i '' "s/version \".*\"/version \"$VERSION\"/" Casks/papercache.rb
           sed -i '' "s/sha256 arm: * \".*\"/sha256 arm:   \"$SHA256\"/" Casks/papercache.rb
-          
+
           # Commit and Push
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

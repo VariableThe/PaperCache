@@ -1,9 +1,12 @@
 name: CI
 on:
+  workflow_call:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+permissions:
+  contents: read
 jobs:
   ci:
     strategy:
@@ -22,6 +25,10 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run test
+      - run: npm run build
+      - name: Test release gates offline
+        if: startsWith(matrix.os, 'ubuntu')
+        run: node --test scripts/*.fixtures.mjs
       - name: Check version bump and new features note
         if: startsWith(matrix.os, 'ubuntu') && github.event_name == 'pull_request'
         run: |
