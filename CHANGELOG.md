@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Desktop reminders:** Reminders still schedule and appear when the local reminder cache is unreadable or cannot be written.
+- Keep keyboard note search usable when results change, and keep note actions attached to the note whose menu was opened.
 
 ## [v0.6.0] - 2026-12-07
 
