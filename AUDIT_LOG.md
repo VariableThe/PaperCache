@@ -2,6 +2,9 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-07 (v0.6.1 release)
+**Change:** Align the desktop package, Tauri, Cargo, and lockfile versions for the reviewed typography, note search, reminder, and secure-storage fixes. Publish only through the signed release workflow after platform CI passes.
+
 ## 2026-12-07 (Desktop typography controls)
 **Change:** Add independent size and weight controls for the desktop interface and notes, including the active note title. Keep saved families and existing default sizes, and remeasure the editor after typography changes.
 
