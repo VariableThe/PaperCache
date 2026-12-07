@@ -101,6 +101,11 @@ body {
   display: none;
 }
 
+/* Keep native form controls and editor chrome on the interface font. */
+.app-container :is(button, input, select, textarea) {
+  font-family: inherit;
+}
+
 /* CodeMirror overrides */
 .cm-theme {
   display: flex;
@@ -126,6 +131,11 @@ body {
   outline: none !important;
   width: 100% !important;
   box-sizing: border-box !important;
+}
+
+.cm-editor .cm-content {
+  font-family: var(--note-font-family, var(--font-family));
+  font-variant-ligatures: contextual;
 }
 
 /* Premium Floating Search Panel */
@@ -819,7 +829,7 @@ body {
   border-radius: 8px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
   padding: 4px;
-  font-family: 'Inter', 'Outfit', var(--font-family), sans-serif;
+  font-family: var(--font-family);
   overflow: hidden;
 }
 
