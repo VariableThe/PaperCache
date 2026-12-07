@@ -103,6 +103,12 @@ describe('Settings Component', () => {
     fireEvent.change(screen.getByLabelText('Note content font name'), {
       target: { value: 'Example Hand' },
     })
+    fireEvent.change(screen.getByLabelText(/Interface font size/), { target: { value: '115' } })
+    fireEvent.change(screen.getByLabelText(/Interface font weight/), { target: { value: '450' } })
+    fireEvent.change(screen.getByLabelText(/Note content font size/), { target: { value: '130' } })
+    fireEvent.change(screen.getByLabelText(/Note content font weight/), {
+      target: { value: '650' },
+    })
     expect(useSettingsStore.getState()).toMatchObject({
       fontFamily: DEFAULT_FONT,
       noteFontFamily: DEFAULT_FONT,
@@ -113,6 +119,10 @@ describe('Settings Component', () => {
       expect(useSettingsStore.getState()).toMatchObject({
         fontFamily: interfaceFont,
         noteFontFamily: 'Example Hand',
+        interfaceFontSize: 115,
+        interfaceFontWeight: 450,
+        noteFontSize: 130,
+        noteFontWeight: 650,
       })
     })
     const saved = localStorage.getItem('papercache-settings-store')!
@@ -122,6 +132,31 @@ describe('Settings Component', () => {
     expect(useSettingsStore.getState()).toMatchObject({
       fontFamily: interfaceFont,
       noteFontFamily: 'Example Hand',
+      interfaceFontSize: 115,
+      interfaceFontWeight: 450,
+      noteFontSize: 130,
+      noteFontWeight: 650,
+    })
+  })
+
+  it('keeps already independent fonts when loading v0.6.0 settings without size or weight', async () => {
+    useSettingsStore.setState(useSettingsStore.getInitialState(), true)
+    localStorage.setItem(
+      'papercache-settings-store',
+      JSON.stringify({
+        version: 1,
+        state: { fontFamily: DEFAULT_FONT, noteFontFamily: 'Example Hand' },
+      })
+    )
+
+    await useSettingsStore.persist.rehydrate()
+    expect(useSettingsStore.getState()).toMatchObject({
+      fontFamily: DEFAULT_FONT,
+      noteFontFamily: 'Example Hand',
+      interfaceFontSize: 100,
+      interfaceFontWeight: 400,
+      noteFontSize: 100,
+      noteFontWeight: 400,
     })
   })
 

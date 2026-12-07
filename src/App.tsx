@@ -9,7 +9,7 @@ import { KeybindsModal } from './components/KeybindsModal'
 
 import { useAppStore } from './store/useAppStore'
 import { useSettingsStore } from './store/useSettingsStore'
-import { fontStack } from './lib/fonts'
+import { fontStack, normalizeFontSize, normalizeFontWeight } from './lib/fonts'
 import { useTimerStore } from './store/useTimerStore'
 import { listen } from '@tauri-apps/api/event'
 
@@ -51,6 +51,10 @@ function App() {
   const themePreset = useSettingsStore((s) => s.themePreset)
   const fontFamily = useSettingsStore((s) => fontStack(s.fontFamily))
   const noteFontFamily = useSettingsStore((s) => fontStack(s.noteFontFamily))
+  const interfaceFontSize = useSettingsStore((s) => normalizeFontSize(s.interfaceFontSize))
+  const interfaceFontWeight = useSettingsStore((s) => normalizeFontWeight(s.interfaceFontWeight))
+  const noteFontSize = useSettingsStore((s) => normalizeFontSize(s.noteFontSize))
+  const noteFontWeight = useSettingsStore((s) => normalizeFontWeight(s.noteFontWeight))
   const showRulings = useSettingsStore((s) => s.showRulings)
   const bgType = useSettingsStore((s) => s.bgType)
   const bgColor = useSettingsStore((s) => s.bgColor)
@@ -168,6 +172,10 @@ function App() {
     '--font-family': fontFamily,
     '--note-font-family': noteFontFamily,
     '--heading': fontFamily,
+    '--interface-font-scale': interfaceFontSize / 100,
+    '--interface-font-weight': interfaceFontWeight,
+    '--note-font-scale': noteFontSize / 100,
+    '--note-font-weight': noteFontWeight,
   } as React.CSSProperties
 
   if (bgType === 'color') {
@@ -250,7 +258,12 @@ function App() {
         </Suspense>
       )}
 
-      <Editor ref={editorRef} noteFontFamily={noteFontFamily} />
+      <Editor
+        ref={editorRef}
+        noteFontFamily={noteFontFamily}
+        noteFontSize={noteFontSize}
+        noteFontWeight={noteFontWeight}
+      />
 
       {showSettingsModal && (
         <div
