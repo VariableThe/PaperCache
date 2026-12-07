@@ -4,6 +4,8 @@ import { SETTINGS_KEYS, getShortcut } from './lib/settingsKeys'
 import { useAppStore } from './store/useAppStore'
 import { useSettingsStore } from './store/useSettingsStore'
 import { ShortcutInput } from './components/ShortcutInput'
+import { FontPreference } from './components/FontPreference'
+import { fontStack, normalizeFont, normalizeFontSize, normalizeFontWeight } from './lib/fonts'
 import './Settings.css'
 
 export default function Settings({ onClose }: { onClose?: () => void }) {
@@ -90,8 +92,21 @@ export default function Settings({ onClose }: { onClose?: () => void }) {
   }, [])
 
   // Appearance State
+  const savedInterfaceScale = useSettingsStore((s) => normalizeFontSize(s.interfaceFontSize) / 100)
+  const savedInterfaceWeight = useSettingsStore((s) => normalizeFontWeight(s.interfaceFontWeight))
   const initialSettings = useSettingsStore.getState()
   const [fontFamily, setFontFamily] = useState(initialSettings.fontFamily)
+  const [noteFontFamily, setNoteFontFamily] = useState(initialSettings.noteFontFamily)
+  const [interfaceFontSize, setInterfaceFontSize] = useState(
+    normalizeFontSize(initialSettings.interfaceFontSize)
+  )
+  const [interfaceFontWeight, setInterfaceFontWeight] = useState(
+    normalizeFontWeight(initialSettings.interfaceFontWeight)
+  )
+  const [noteFontSize, setNoteFontSize] = useState(normalizeFontSize(initialSettings.noteFontSize))
+  const [noteFontWeight, setNoteFontWeight] = useState(
+    normalizeFontWeight(initialSettings.noteFontWeight)
+  )
   const [showRulings, setShowRulings] = useState(initialSettings.showRulings)
   const [themePreset, setThemePreset] = useState(initialSettings.themePreset)
   const [bgType, setBgType] = useState<'preset' | 'color' | 'image'>(
@@ -127,7 +142,12 @@ export default function Settings({ onClose }: { onClose?: () => void }) {
     }
 
     useSettingsStore.getState().setSettings({
-      fontFamily,
+      fontFamily: normalizeFont(fontFamily),
+      noteFontFamily: normalizeFont(noteFontFamily),
+      interfaceFontSize,
+      interfaceFontWeight,
+      noteFontSize,
+      noteFontWeight,
       showRulings,
       themePreset,
       bgType: bgType as 'color' | 'image',
@@ -184,7 +204,17 @@ export default function Settings({ onClose }: { onClose?: () => void }) {
   return (
     <div
       className="settings-container"
-      style={{ fontFamily, width: '100%', maxWidth: '800px', margin: '0 auto' }}
+      style={
+        {
+          fontFamily: fontStack(fontFamily),
+          fontSize: `${16 * savedInterfaceScale}px`,
+          fontWeight: savedInterfaceWeight,
+          '--interface-font-scale': savedInterfaceScale,
+          width: '100%',
+          maxWidth: '800px',
+          margin: '0 auto',
+        } as React.CSSProperties
+      }
     >
       <div className="settings-header">
         <h2>Settings</h2>
@@ -341,22 +371,24 @@ export default function Settings({ onClose }: { onClose?: () => void }) {
 
         <section>
           <h3>Appearance</h3>
-          <div className="setting-group">
-            <label>Font Family</label>
-            <select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}>
-              <option value="'JetBrains Mono', monospace">JetBrains Mono (Default)</option>
-              <option value="Menlo, Monaco, 'Courier New', monospace">Monospace</option>
-              <option value="Inter, system-ui, -apple-system, sans-serif">
-                Sans-serif (Modern)
-              </option>
-              <option value="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-                System Default
-              </option>
-              <option value="Georgia, Cambria, 'Times New Roman', Times, serif">
-                Serif (Classic)
-              </option>
-            </select>
-          </div>
+          <FontPreference
+            label="Interface font"
+            value={fontFamily}
+            onChange={setFontFamily}
+            size={interfaceFontSize}
+            weight={interfaceFontWeight}
+            onSizeChange={setInterfaceFontSize}
+            onWeightChange={setInterfaceFontWeight}
+          />
+          <FontPreference
+            label="Note content font"
+            value={noteFontFamily}
+            onChange={setNoteFontFamily}
+            size={noteFontSize}
+            weight={noteFontWeight}
+            onSizeChange={setNoteFontSize}
+            onWeightChange={setNoteFontWeight}
+          />
 
           <div className="setting-group">
             <label>Show Ruled Lines (Grid)</label>

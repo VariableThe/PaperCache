@@ -1,9 +1,15 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { DEFAULT_FONT, FONT_SIZE_DEFAULT, FONT_WEIGHT_DEFAULT, normalizeFont } from '../lib/fonts'
 
 export interface SettingsState {
   themePreset: string
   fontFamily: string
+  noteFontFamily: string
+  interfaceFontSize: number
+  interfaceFontWeight: number
+  noteFontSize: number
+  noteFontWeight: number
   showRulings: boolean
   bgType: 'preset' | 'color' | 'image'
   bgColor: string
@@ -25,7 +31,12 @@ export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
       themePreset: 'grid-light',
-      fontFamily: "'JetBrains Mono', monospace",
+      fontFamily: DEFAULT_FONT,
+      noteFontFamily: DEFAULT_FONT,
+      interfaceFontSize: FONT_SIZE_DEFAULT,
+      interfaceFontWeight: FONT_WEIGHT_DEFAULT,
+      noteFontSize: FONT_SIZE_DEFAULT,
+      noteFontWeight: FONT_WEIGHT_DEFAULT,
       showRulings: true,
       bgType: 'color',
       bgColor: '#ffffff',
@@ -44,6 +55,12 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: 'papercache-settings-store',
+      version: 1,
+      migrate: (old) => {
+        const previous = old && typeof old === 'object' ? (old as Partial<SettingsState>) : {}
+        const fontFamily = normalizeFont(previous.fontFamily)
+        return { ...previous, fontFamily, noteFontFamily: fontFamily }
+      },
     }
   )
 )

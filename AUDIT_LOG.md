@@ -2,6 +2,31 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-07 (Desktop typography controls)
+**Change:** Add independent size and weight controls for the desktop interface and notes, including the active note title. Keep saved families and existing default sizes, and remeasure the editor after typography changes.
+
+## 2026-12-07 (Release verifier on Ubuntu)
+**Change:** Use the checksum-pinned upstream Minisign 2.0.0 binary in the publish job because GitHub's Ubuntu 22.04 runner could not install minisign from apt. Installer targets, embedded public key and verification requirements are unchanged.
+
+## 2026-12-07 (v0.6.0 release)
+**Change:** Versioned the separate desktop fonts and switched publication to explicit, version-confirmed CI. The release workflow verifies the source tag, stages all supported targets in a draft, and checks the updater manifest before publication. Existing releases are not modified.
+
+## 2026-12-07 (Independent desktop fonts)
+**Change:** Split interface and note-content font preferences. Existing settings migrate their previous font to both controls. Custom names resolve through installed system fonts with a local fallback. No note files, font files, or Tauri permissions are changed.
+
+## 2026-11-25 (Stable note search selection)
+**Change:** Keep the highlighted result valid when the list shrinks or is empty. Bind the action menu to the chosen note ID so a list refresh cannot redirect the action.
+
+**Details/Why:** Enter previously used a stale index after result updates. Action menus now keep their target across reordering, and a disappeared target cannot trigger an action on another note. Component tests cover keyboard navigation and action-menu behavior.
+
+**Files changed:** `src/components/NoteSearch.tsx`, `src/components/NoteSearch.test.tsx`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+---
+
+## 2026-11-27 (Desktop: resilient reminder cache)
+- A corrupt or inaccessible notification cache no longer stops desktop reminder scheduling or in-app notices. The current renderer remembers delivered keys if the cache cannot be written; unknown stored data is left untouched.
+- Existing reminder parsing, Tauri scheduling, and on-disk note content are unchanged. Added synthetic cache-failure regressions at the renderer hook entry point.
+
 ## 2026-11-02 (Safe-storage Keyring Failure Handling)
 **Change:** fix(security): generate a safe-storage master key only after a confirmed missing-key result
 
