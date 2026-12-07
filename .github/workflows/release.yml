@@ -168,8 +168,11 @@ jobs:
           git fetch --no-tags origin "refs/tags/$TAG"
           test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$RELEASE_SHA"
           tmp=$(mktemp -d)
-          sudo apt-get update
-          sudo apt-get install -y minisign
+          # Jammy does not package minisign. Pin upstream's Linux verifier and its digest.
+          curl --fail --location --silent --show-error https://github.com/jedisct1/minisign/releases/download/2.0.0/minisign-2.0.0-linux.tar.gz -o "$tmp/minisign.tar.gz"
+          echo "4bd0249e44dd9859f90da0b01eff8b837b34f3986bc77db35310ad370790e14f  $tmp/minisign.tar.gz" | sha256sum -c
+          tar -xzf "$tmp/minisign.tar.gz" -C "$tmp" minisign-linux/x86_64/minisign
+          minisign="$tmp/minisign-linux/x86_64/minisign"
           gh release download "$TAG" --dir "$tmp" --pattern '*.sig' --pattern '*.tar.gz' --pattern '*.AppImage' --pattern '*.deb' --pattern '*.exe' --pattern '*.msi' --pattern '*.zip'
           jq -r '.plugins.updater.pubkey' src-tauri/tauri.conf.json | base64 -d > "$tmp/updater.pub"
           artifacts=(
@@ -183,7 +186,7 @@ jobs:
           )
           for artifact in "${artifacts[@]}"; do
             base64 -d "$tmp/$artifact.sig" > "$tmp/signature.minisig"
-            minisign -Vm "$tmp/$artifact" -p "$tmp/updater.pub" -x "$tmp/signature.minisig"
+            "$minisign" -Vm "$tmp/$artifact" -p "$tmp/updater.pub" -x "$tmp/signature.minisig"
           done
           cp "notes/New Features in v${VERSION}.md" "$tmp/notes.md"
           node scripts/verify-release-assets.mjs "$tmp" "$TAG" "$VERSION" "$GITHUB_REPOSITORY" create

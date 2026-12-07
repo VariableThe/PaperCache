@@ -2,6 +2,9 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-07 (Release verifier on Ubuntu)
+**Change:** Use the checksum-pinned upstream Minisign 2.0.0 binary in the publish job because GitHub's Ubuntu 22.04 runner could not install minisign from apt. Installer targets, embedded public key and verification requirements are unchanged.
+
 ## 2026-12-07 (v0.6.0 release)
 **Change:** Versioned the separate desktop fonts and switched publication to explicit, version-confirmed CI. The release workflow verifies the source tag, stages all supported targets in a draft, and checks the updater manifest before publication. Existing releases are not modified.
 
