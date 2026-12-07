@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.6.0] - 2026-12-07
+
 ### Added
 - **Separate desktop fonts:** Choose independent fonts for the interface and the actual note text. Use a preset or type the family name of an installed font. Existing font choices are preserved.
 
+### Fixed
+- Release builds no longer overwrite existing downloads when a change is merged. A new release is published only after all desktop builds pass and its updater manifest is verified.
 
 ## [v0.5.9] - 2026-07-01
 
