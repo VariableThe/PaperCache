@@ -59,6 +59,18 @@ export const Editor = forwardRef<EditorRef, EditorProps>(
     }, [noteFontFamily, noteFontSize, noteFontWeight])
 
     const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const pendingSaveRef = useRef<{ id: string; content: string } | null>(null)
+
+    // Writes the debounced edit now. A note deleted in the meantime is not written back.
+    const flushPendingSave = useCallback(() => {
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
+      saveTimeoutRef.current = null
+      const pending = pendingSaveRef.current
+      pendingSaveRef.current = null
+      if (pending && useAppStore.getState().notes.some((n) => n.id === pending.id)) {
+        window.electronAPI.saveNote(pending.id, pending.content)
+      }
+    }, [])
 
     const handleEditorChange = useCallback(
       (val: string, viewUpdate?: ViewUpdate) => {
@@ -71,10 +83,9 @@ export const Editor = forwardRef<EditorRef, EditorProps>(
               content: val,
             }
 
+            pendingSaveRef.current = { id: note.id, content: val }
             if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
-            saveTimeoutRef.current = setTimeout(() => {
-              window.electronAPI.saveNote(note.id, val)
-            }, SAVE_DEBOUNCE_MS)
+            saveTimeoutRef.current = setTimeout(flushPendingSave, SAVE_DEBOUNCE_MS)
           }
           return updatedNotes
         })
@@ -86,7 +97,7 @@ export const Editor = forwardRef<EditorRef, EditorProps>(
           }
         }
       },
-      [currentNoteIndex, setNotes]
+      [currentNoteIndex, setNotes, flushPendingSave]
     )
 
     const extensions = useEditorExtensions()
@@ -101,11 +112,10 @@ export const Editor = forwardRef<EditorRef, EditorProps>(
       return () => window.removeEventListener('focus', handleWindowFocus)
     }, [])
 
+    // Switching to another note writes the pending edit instead of dropping it.
     useEffect(() => {
-      return () => {
-        if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
-      }
-    }, [currentNoteIndex])
+      return () => flushPendingSave()
+    }, [activeNote.id, flushPendingSave])
 
     useEffect(() => {
       if (editorRef.current?.view) {

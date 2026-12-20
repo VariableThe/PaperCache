@@ -2,6 +2,15 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-20 (Desktop: autosave follows the edited note)
+**Change:** Write the pending debounced save when the active note changes instead of discarding it, and skip that write if the note was deleted in the meantime.
+
+**Details/Why:** Switching notes cleared the 500 ms save timer, so keystrokes made just before a switch (for example, typing and then pressing the new-note shortcut) never reached disk. When the note being edited was deleted within 500 ms of its last keystroke and the selected index stayed the same, the old timer wrote the deleted note back; every delete path asks for confirmation first, so this was rare. Open PR #95 contains an earlier version of the flush inside a much larger change; this brings only the desktop fix to main. Component tests cover switching, a new note opening at the same index, and deletion.
+
+**Files changed:** `src/components/Editor.tsx`, `src/components/Editor.test.tsx`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+---
+
 ## 2026-12-07 (v0.6.1 release)
 **Change:** Align the desktop package, Tauri, Cargo, and lockfile versions for the reviewed typography, note search, reminder, and secure-storage fixes. Publish only through the signed release workflow after platform CI passes.
 

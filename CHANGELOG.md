@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Edits typed just before switching notes (for example, typing and then pressing the new-note shortcut) are saved instead of being dropped, and a note deleted right after editing is no longer written back to disk.
+
 ## [v0.6.1] - 2026-12-07
 
 ### Added
