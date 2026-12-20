@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useAppStore } from '../store/useAppStore'
 import { SETTINGS_KEYS, getShortcut } from '../lib/settingsKeys'
+import { createNote } from '../lib/noteActions'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
 function matchShortcut(e: KeyboardEvent, configuredStr: string): boolean {
@@ -32,31 +33,32 @@ function matchShortcut(e: KeyboardEvent, configuredStr: string): boolean {
   return key === expectedKey
 }
 
-export function useGlobalHotkey() {
+export function useGlobalHotkey(notesReady: boolean) {
   const setShowMainActionMenu = useAppStore((state) => state.setShowMainActionMenu)
   const setShowNoteSearch = useAppStore((state) => state.setShowNoteSearch)
   const setShowGraphView = useAppStore((state) => state.setShowGraphView)
   const setShowRemindersView = useAppStore((state) => state.setShowRemindersView)
   const setShowTimersView = useAppStore((state) => state.setShowTimersView)
-  const setNotes = useAppStore((state) => state.setNotes)
   const setCurrentNoteIndex = useAppStore((state) => state.setCurrentNoteIndex)
   const setNoteSearchQuery = useAppStore((state) => state.setNoteSearchQuery)
   const setSearchSelectedIndex = useAppStore((state) => state.setSearchSelectedIndex)
   const isHyprland = useAppStore((state) => state.isHyprland)
 
   useEffect(() => {
+    if (!notesReady) return
     const handleGlobalKeyDown = async (e: KeyboardEvent) => {
       const state = useAppStore.getState()
       if (state.isRecordingShortcut) return
+      // Search handles its own nested menus, including Escape and Cmd/Ctrl+K.
+      if (
+        state.showNoteSearch &&
+        e.target instanceof Element &&
+        e.target.closest('.note-search-overlay')
+      )
+        return
       const defaultMod = isHyprland ? 'Alt' : 'CommandOrControl'
 
       if (e.key === 'Escape') {
-        const isRenaming = useAppStore.getState().isRenaming
-        const actionMenuIndex = useAppStore.getState().actionMenuIndex
-        const isRecordingShortcut = useAppStore.getState().isRecordingShortcut
-
-        if (isRecordingShortcut) return // Do not close app while recording shortcut
-
         // Dismiss overlays in priority order — highest-level first
         if (state.showKeybindsModal || state.showSettingsModal) {
           return // Let their own ESC handlers close them
@@ -85,7 +87,7 @@ export function useGlobalHotkey() {
         }
 
         // Nothing was open: hide the window
-        if (!isRenaming && actionMenuIndex === 0) {
+        if (!state.isRenaming) {
           await getCurrentWindow().hide()
         }
       }
@@ -121,11 +123,7 @@ export function useGlobalHotkey() {
       // New Note In-App Shortcut
       if (matchShortcut(e, scNewNoteInApp)) {
         e.preventDefault()
-        const id = Date.now() + '.md'
-        const newNote = { id, content: '', mtime: Date.now() }
-        setNotes((prev) => [newNote, ...prev])
-        setCurrentNoteIndex(0)
-        window.electronAPI.saveNote(id, '')
+        void createNote()
         return
       }
 
@@ -217,10 +215,7 @@ Type \`/\` in the editor for inline suggestions:
 - \`/globvar\` — Global variable
 - \`/ctx\` — Context note
 `
-          const newNote = { id: 'Shortcuts.md', content: shortcutsContent, mtime: Date.now() }
-          setNotes((prev) => [newNote, ...prev])
-          setCurrentNoteIndex(0)
-          window.electronAPI.saveNote('Shortcuts.md', shortcutsContent)
+          void createNote('Shortcuts.md', shortcutsContent)
         }
         return
       }
@@ -241,11 +236,7 @@ Type \`/\` in the editor for inline suggestions:
     let disposeNewNote: (() => void) | undefined
     if (window.electronAPI.onTriggerNewNote) {
       disposeNewNote = window.electronAPI.onTriggerNewNote(() => {
-        const id = Date.now() + '.md'
-        const initialNote = { id, content: '', mtime: Date.now() }
-        setNotes((prev) => [initialNote, ...prev])
-        window.electronAPI.saveNote(id, '')
-        setCurrentNoteIndex(0)
+        void createNote()
       })
     }
 
@@ -270,7 +261,7 @@ Type \`/\` in the editor for inline suggestions:
     setSearchSelectedIndex,
     setShowRemindersView,
     setShowTimersView,
-    setNotes,
+    notesReady,
     setCurrentNoteIndex,
     isHyprland,
   ])

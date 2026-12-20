@@ -13,6 +13,7 @@ import { fontStack, normalizeFontSize, normalizeFontWeight } from './lib/fonts'
 import { useTimerStore } from './store/useTimerStore'
 import { listen } from '@tauri-apps/api/event'
 
+import { createNote } from './lib/noteActions'
 import { useNoteStorage } from './hooks/useNoteStorage'
 import { useVariables } from './hooks/useVariables'
 import { useReminders } from './hooks/useReminders'
@@ -64,10 +65,11 @@ function App() {
 
   const editorRef = useRef<EditorRef>(null)
 
-  useNoteStorage()
+  const { status, retry } = useNoteStorage()
+  const hasNote = status === 'ready' && Boolean(notes[currentNoteIndex])
   useVariables()
   useReminders()
-  useGlobalHotkey()
+  useGlobalHotkey(status === 'ready')
 
   useEffect(() => {
     window.electronAPI.checkForUpdates()
@@ -136,36 +138,42 @@ function App() {
     }
   }, [toasts, removeToast])
 
+  // Show a bundled guide at startup, never when a later edit or deletion
+  // changes the list. A late version response must not replace the selection.
   useEffect(() => {
+    if (status !== 'ready') return
+    const initial = useAppStore.getState()
+    if (initial.notes.length === 0) return
+    let cancelled = false
     async function checkVersion() {
-      if (notes.length === 0) return
-      const currentVersion = await getVersion()
-      const lastSeenVersion = localStorage.getItem('papercache-last-seen-version')
-
-      if (lastSeenVersion !== currentVersion) {
-        const targetId = `New Features in v${currentVersion}.md`
-        const targetIndex = notes.findIndex((n) => {
-          const filename = n.id.split('/').pop() || ''
-          return filename === targetId
-        })
-
-        if (targetIndex !== -1) {
-          localStorage.setItem('papercache-last-seen-version', currentVersion)
-          setCurrentNoteIndex(targetIndex)
-        } else if (lastSeenVersion === null) {
-          const welcomeIndex = notes.findIndex((n) => {
-            const filename = n.id.split('/').pop() || ''
-            return filename === 'Welcome.md'
-          })
-          if (welcomeIndex !== -1) {
-            localStorage.setItem('papercache-last-seen-version', currentVersion)
-            setCurrentNoteIndex(welcomeIndex)
-          }
+      try {
+        const version = await getVersion()
+        const state = useAppStore.getState()
+        if (
+          cancelled ||
+          state.notes !== initial.notes ||
+          state.currentNoteIndex !== initial.currentNoteIndex
+        )
+          return
+        const lastSeen = localStorage.getItem('papercache-last-seen-version')
+        if (lastSeen === version) return
+        let index = state.notes.findIndex((n) => n.id === `New Features in v${version}.md`)
+        if (index < 0 && lastSeen === null) {
+          index = state.notes.findIndex((n) => n.id === 'Welcome.md')
         }
+        if (index >= 0) {
+          localStorage.setItem('papercache-last-seen-version', version)
+          setCurrentNoteIndex(index)
+        }
+      } catch {
+        // The release guide is optional. Keep the user's selected note.
       }
     }
-    checkVersion()
-  }, [notes, setCurrentNoteIndex])
+    void checkVersion()
+    return () => {
+      cancelled = true
+    }
+  }, [status, setCurrentNoteIndex])
 
   const containerStyle: React.CSSProperties = {
     fontFamily: fontFamily,
@@ -199,7 +207,13 @@ function App() {
       style={containerStyle}
       onClick={handleAppClick}
     >
-      <NoteTitleBar />
+      {hasNote ? (
+        <NoteTitleBar />
+      ) : (
+        <div className="drag-region" data-tauri-drag-region>
+          PaperCache
+        </div>
+      )}
 
       {showRemindersView && (
         <RemindersPage
@@ -258,12 +272,34 @@ function App() {
         </Suspense>
       )}
 
-      <Editor
-        ref={editorRef}
-        noteFontFamily={noteFontFamily}
-        noteFontSize={noteFontSize}
-        noteFontWeight={noteFontWeight}
-      />
+      {hasNote ? (
+        <Editor
+          ref={editorRef}
+          noteFontFamily={noteFontFamily}
+          noteFontSize={noteFontSize}
+          noteFontWeight={noteFontWeight}
+        />
+      ) : (
+        <div className="notebook-state">
+          {status === 'loading' && <p role="status">Loading notes…</p>}
+          {status === 'error' && (
+            <>
+              <p role="alert">Could not load notes. Check folder access and try again.</p>
+              <button type="button" onClick={retry}>
+                Retry
+              </button>
+            </>
+          )}
+          {status === 'ready' && (
+            <>
+              <p>No notes yet.</p>
+              <button type="button" onClick={() => void createNote()}>
+                New note
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       {showSettingsModal && (
         <div
@@ -319,6 +355,7 @@ function App() {
           {toasts.map((toast) => (
             <div
               key={toast.id}
+              role={toast.type === 'error' ? 'alert' : 'status'}
               onClick={() => {
                 if (!toast.actionLabel) removeToast(toast.id)
               }}
