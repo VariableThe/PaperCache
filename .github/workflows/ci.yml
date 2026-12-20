@@ -26,6 +26,10 @@ jobs:
       - run: npm run format:check
       - run: npm run test
       - run: npm run build
+      - name: Install isolated MCP dependencies
+        run: npm --prefix mcp ci --ignore-scripts --no-audit --no-fund
+      - name: Build and test the read-only MCP server
+        run: npm --prefix mcp test
       - name: Test release gates offline
         if: startsWith(matrix.os, 'ubuntu')
         run: node --test scripts/*.fixtures.mjs
