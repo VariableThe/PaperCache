@@ -7,8 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.6.2] - 2026-12-21
+
 ### Added
-- Optional [read-only MCP server](mcp/README.md) for listing, searching and reading Markdown notes in an explicitly selected local folder.
+- Optional [read-only MCP server](mcp/README.md) for listing, searching and reading Markdown notes in an explicitly selected local folder. Available from source only, not bundled in the desktop app or Homebrew cask.
 
 ### Fixed
 - Desktop upgrades keep edited starter notes, command templates and earlier release notes. Reset removes only unchanged bundled guides in the onboarding folder.
