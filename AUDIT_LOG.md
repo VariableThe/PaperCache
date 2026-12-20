@@ -9,6 +9,13 @@ This log tracks all significant changes, updates, and versions in the PaperCache
 
 **Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `README.md`, `CHANGELOG.md`, `AUDIT_LOG.md`.
 
+## 2026-12-21 (Desktop: preserve notes on upgrade, load and delete)
+**Change:** Seed missing starter files without replacing edits. Restrict onboarding cleanup to unchanged bundled guides. Keep the existing IPC commands. Distinguish loading, read failure and empty notebooks; require a successful save before opening a new note. Share confirmed deletion and selection handling across search, tag and editor actions.
+
+**Details/Why:** Upgrades could overwrite customized Markdown, and cleanup could remove unrelated notes. An editable placeholder could lose input, a delayed load could change the selection and partial deletions could leave stale rows. Added temporary-vault Rust tests in Ubuntu CI and frontend regression tests. No change to Android, sync, MCP access, or release versions.
+
+**Files changed:** `src-tauri/src/commands/{fs,mod,onboarding}.rs`, `.github/workflows/ci.yml`, `src/App.*`, `src/api.ts`, `src/types.d.ts`, desktop note storage, hotkeys, search and actions, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-20 (MCP: optional read-only Markdown access)
 **Change:** Isolated the MCP work from #95 as a standalone stdio package. Require an explicit local vault and expose only bounded list, search and read operations. Added temporary-vault and compiled-client tests to CI.
 

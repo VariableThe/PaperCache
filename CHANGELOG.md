@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optional [read-only MCP server](mcp/README.md) for listing, searching and reading Markdown notes in an explicitly selected local folder.
 
 ### Fixed
+- Desktop upgrades keep edited starter notes, command templates and earlier release notes. Reset removes only unchanged bundled guides in the onboarding folder.
+- An unreadable notebook now offers Retry instead of an unsaved blank editor. An empty notebook offers New note and opens it only after it saves.
+- Search and editor actions keep the active note selected when possible, report failed deletions and preserve protected notes. The action menu fits narrow windows.
 - Edits typed right before switching or renaming a note are saved. A note deleted before its pending save is not restored by autosave.
 - Renaming a note to the name of another existing note no longer overwrites that note. The rename is refused and an error explains why.
 
