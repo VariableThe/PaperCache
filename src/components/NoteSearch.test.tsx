@@ -95,4 +95,42 @@ describe('NoteSearch selection', () => {
     expect(useAppStore.getState().showNoteSearch).toBe(true)
     expect(useAppStore.getState().showNoteActionMenu).toBe(false)
   })
+
+  it.each(['keyboard', 'pointer'])(
+    'keeps the active note after deleting a preceding tag by %s',
+    async (method) => {
+      const input = renderSearch([{ ...alpha, content: '!old' }, beta, gamma])
+      act(() => useAppStore.getState().setCurrentNoteIndex(2))
+      fireEvent.contextMenu(screen.getByText('!old'))
+      if (method === 'keyboard') fireEvent.keyDown(input, { key: 'Enter' })
+      else fireEvent.click(screen.getByRole('button', { name: 'Delete All' }))
+      await waitFor(() => expect(useAppStore.getState().notes).toEqual([beta, gamma]))
+      expect(useAppStore.getState().currentNoteIndex).toBe(1)
+    }
+  )
+
+  it('keeps failed and protected items in a partial tag deletion', async () => {
+    const first = { ...alpha, content: '!old' }
+    const second = { ...beta, content: '!old' }
+    const protectedNote = { ...gamma, id: 'commands/test.md', content: '!old' }
+    renderSearch([first, second, protectedNote])
+    vi.mocked(window.electronAPI.deleteNote)
+      .mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(new Error('busy'))
+    fireEvent.contextMenu(screen.getByText('!old'))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete All' }))
+    await waitFor(() => expect(useAppStore.getState().notes).toEqual([second, protectedNote]))
+    expect(window.electronAPI.deleteNote).toHaveBeenCalledTimes(2)
+    expect(useAppStore.getState().toasts.at(-1)?.type).toBe('error')
+  })
+
+  it('releases the dialog lock if confirmation fails', async () => {
+    const input = renderSearch()
+    vi.mocked(confirm).mockRejectedValueOnce(new Error('No dialog'))
+    fireEvent.keyDown(input, { key: 'k', ctrlKey: true })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(window.electronAPI.setDialogOpen).toHaveBeenLastCalledWith(false))
+    expect(window.electronAPI.deleteNote).not.toHaveBeenCalled()
+    expect(useAppStore.getState().notes).toEqual([alpha, beta, gamma])
+  })
 })

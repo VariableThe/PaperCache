@@ -1,12 +1,10 @@
 import { useAppStore, type Note } from '../store/useAppStore'
 import { getFolderColor } from '../utils'
-import { confirm } from '@tauri-apps/plugin-dialog'
+import { deleteNotes } from '../lib/noteActions'
 import { useState } from 'react'
 
 export function NoteSearch() {
   const notes = useAppStore((state) => state.notes)
-  const setNotes = useAppStore((state) => state.setNotes)
-  const currentNoteIndex = useAppStore((state) => state.currentNoteIndex)
   const setCurrentNoteIndex = useAppStore((state) => state.setCurrentNoteIndex)
   const showNoteSearch = useAppStore((state) => state.showNoteSearch)
   const setShowNoteSearch = useAppStore((state) => state.setShowNoteSearch)
@@ -69,6 +67,11 @@ export function NoteSearch() {
     setShowNoteActionMenu(false)
   }
 
+  async function deleteOne(note: Note) {
+    closeNoteActionMenu()
+    if (await deleteNotes([note])) setShowNoteSearch(false)
+  }
+
   const allTags = new Set<string>()
   notes.forEach((n) => {
     getNoteTags(n).forEach((m) => allTags.add(m.toLowerCase()))
@@ -102,31 +105,7 @@ export function NoteSearch() {
               if (!tag) return
               const matchNotes = notes.filter(tagMatch(tag))
               if (tagActionMenuIndex === 0) {
-                const doDelete = async () => {
-                  const notesToDelete = matchNotes
-                  await window.electronAPI.setDialogOpen(true)
-                  const confirmed = await confirm(
-                    `Delete ${notesToDelete.length} notes containing tag ${tag}?`,
-                    { title: 'PaperCache', kind: 'warning' }
-                  )
-                  await window.electronAPI.setDialogOpen(false)
-                  if (confirmed) {
-                    for (const n of notesToDelete) {
-                      if (!n.id.startsWith('commands/')) {
-                        await window.electronAPI.deleteNote(n.id)
-                      }
-                    }
-                    setNotes((prev) =>
-                      prev.filter(
-                        (n) =>
-                          !notesToDelete.some(
-                            (del) => del.id === n.id && !del.id.startsWith('commands/')
-                          )
-                      )
-                    )
-                  }
-                }
-                doDelete()
+                void deleteNotes(matchNotes, tag)
               } else if (tagActionMenuIndex === 1) {
                 const doExport = async () => {
                   const notesToExport = matchNotes
@@ -164,35 +143,7 @@ export function NoteSearch() {
               e.preventDefault()
               const selNote = actionNote
               if (actionMenuIndex === 0) {
-                if (selNote.id.startsWith('commands/')) {
-                  alert('Files in the commands folder cannot be deleted.')
-                  closeNoteActionMenu()
-                  return
-                }
-                const doDelete = async () => {
-                  await window.electronAPI.setDialogOpen(true)
-                  const confirmed = await confirm('Delete this note?', {
-                    title: 'PaperCache',
-                    kind: 'warning',
-                  })
-                  await window.electronAPI.setDialogOpen(false)
-                  if (confirmed) {
-                    window.electronAPI.deleteNote(selNote.id).then((success) => {
-                      if (success) {
-                        setNotes((prev) => prev.filter((note) => note.id !== selNote.id))
-                        const selIdx = notes.findIndex((n) => n.id === selNote.id)
-                        const newIdx =
-                          currentNoteIndex >= selIdx && currentNoteIndex > 0
-                            ? currentNoteIndex - 1
-                            : currentNoteIndex
-                        setCurrentNoteIndex(newIdx)
-                        setShowNoteSearch(false)
-                        closeNoteActionMenu()
-                      }
-                    })
-                  }
-                }
-                doDelete()
+                void deleteOne(selNote)
               } else if (actionMenuIndex === 1) {
                 const blob = new Blob([selNote.content], { type: 'text/markdown' })
                 const url = URL.createObjectURL(blob)
@@ -279,36 +230,12 @@ export function NoteSearch() {
                 textAlign: 'left',
                 marginBottom: '4px',
               }}
-              onClick={async (e) => {
+              onClick={(e) => {
                 e.stopPropagation()
                 const tag = activeTag
                 setActiveTag(null)
                 if (!tag) return
-                const notesToDelete = notes.filter(tagMatch(tag))
-                await window.electronAPI.setDialogOpen(true)
-                const confirmed = await confirm(
-                  `Delete ${notesToDelete.length} notes containing tag ${tag}?`,
-                  { title: 'PaperCache', kind: 'warning' }
-                )
-                await window.electronAPI.setDialogOpen(false)
-                if (confirmed) {
-                  for (const n of notesToDelete) {
-                    if (!n.id.startsWith('commands/')) {
-                      await window.electronAPI.deleteNote(n.id)
-                    }
-                  }
-                  setNotes((prev) =>
-                    prev.filter(
-                      (n) =>
-                        !notesToDelete.some(
-                          (del) => del.id === n.id && !del.id.startsWith('commands/')
-                        )
-                    )
-                  )
-                  if (notesToDelete.some((n) => n.id === notes[currentNoteIndex]?.id)) {
-                    setCurrentNoteIndex(0)
-                  }
-                }
+                void deleteNotes(notes.filter(tagMatch(tag)), tag)
               }}
             >
               Delete All
@@ -350,6 +277,7 @@ export function NoteSearch() {
         <input
           autoFocus
           className="note-search-input"
+          aria-label="Search notes"
           placeholder="Search notes by content..."
           value={noteSearchQuery}
           onChange={(e) => {
@@ -397,6 +325,11 @@ export function NoteSearch() {
           </div>
         )}
         <div className="note-search-list" onClick={() => setActiveTag(null)}>
+          {filteredNotes.length === 0 && (
+            <p role="status" className="notebook-state">
+              {notes.length ? 'No matching notes.' : 'No notes yet.'}
+            </p>
+          )}
           {filteredNotes.map((n, index) => {
             const title = getNoteTitle(n)
             const pathParts = n.id.replace(/\.md$/, '').split('/')
@@ -446,35 +379,7 @@ export function NoteSearch() {
                       className={actionMenuIndex === 0 ? 'focused' : ''}
                       onClick={(e) => {
                         e.stopPropagation()
-                        if (n.id.startsWith('commands/')) {
-                          alert('Files in the commands folder cannot be deleted.')
-                          closeNoteActionMenu()
-                          return
-                        }
-                        const doDelete = async () => {
-                          await window.electronAPI.setDialogOpen(true)
-                          const confirmed = await confirm('Delete this note?', {
-                            title: 'PaperCache',
-                            kind: 'warning',
-                          })
-                          await window.electronAPI.setDialogOpen(false)
-                          if (confirmed) {
-                            window.electronAPI.deleteNote(n.id).then((success) => {
-                              if (success) {
-                                setNotes((prev) => prev.filter((note) => note.id !== n.id))
-                                const selIdx = notes.findIndex((note) => note.id === n.id)
-                                const newIdx =
-                                  currentNoteIndex >= selIdx && currentNoteIndex > 0
-                                    ? currentNoteIndex - 1
-                                    : currentNoteIndex
-                                setCurrentNoteIndex(newIdx)
-                                setShowNoteSearch(false)
-                                closeNoteActionMenu()
-                              }
-                            })
-                          }
-                        }
-                        doDelete()
+                        void deleteOne(n)
                       }}
                     >
                       Delete

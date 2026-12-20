@@ -94,6 +94,27 @@ body {
   opacity: 1;
 }
 
+.notebook-state {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 20px;
+  text-align: center;
+  font-size: calc(14px * var(--interface-font-scale, 1));
+}
+
+.notebook-state button {
+  padding: 8px 14px;
+  color: var(--bg-color);
+  background: var(--text-color);
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: inherit;
+}
+
 .editor-container {
   display: flex;
   flex-direction: column;
