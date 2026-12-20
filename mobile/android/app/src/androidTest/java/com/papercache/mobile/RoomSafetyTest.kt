@@ -16,7 +16,8 @@ class RoomSafetyTest {
 
     @Test
     fun oldSaveAndAStaleDeleteCannotAffectARestoredRow() {
-        Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build().use { db ->
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
             runBlocking {
                 val dao = db.noteDao()
                 dao.insert(Note("id", "synthetic.md", "earlier", 0))
@@ -27,6 +28,8 @@ class RoomSafetyTest {
                 assertEquals(0, dao.hardDelete("id"))
                 assertEquals("the latest unsaved draft", dao.get("id")?.content)
             }
+        } finally {
+            db.close()
         }
     }
 
@@ -40,12 +43,13 @@ class RoomSafetyTest {
                 db.execSQL("INSERT INTO notes VALUES ('old-id','old.md','original',1,0,'')")
                 db.version = 1
             }
-            Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(AppDatabase.MIGRATION_1_2).build().use { db ->
+            val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
+                .addMigrations(AppDatabase.MIGRATION_1_2).build()
+            try {
                     runBlocking {
-                        val note = db.noteDao().get("old-id")
-                        assertEquals("original", note?.content)
-                        assertEquals(0L, note?.writeEpoch)
+                        val note = requireNotNull(migrated.noteDao().get("old-id"))
+                        assertEquals("original", note.content)
+                        assertEquals(0L, note.writeEpoch)
                     }
                 }
         } finally {

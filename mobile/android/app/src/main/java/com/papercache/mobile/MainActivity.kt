@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -72,7 +73,12 @@ private fun Notebook(vm: NoteViewModel) {
 
     LaunchedEffect(vm) {
         vm.notices.collect { notice ->
-            val result = snackbar.showSnackbar(notice.text, actionLabel = notice.undoTrash?.let { "Undo" })
+            val result = snackbar.showSnackbar(
+                message = notice.text,
+                actionLabel = notice.undoTrash?.let { "Undo" },
+                withDismissAction = notice.undoTrash != null,
+                duration = if (notice.undoTrash != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
             if (result == SnackbarResult.ActionPerformed) notice.undoTrash?.let(vm::restore)
         }
     }

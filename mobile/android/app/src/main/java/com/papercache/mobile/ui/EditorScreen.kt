@@ -54,7 +54,6 @@ import com.papercache.mobile.util.BlockKind
 import com.papercache.mobile.util.NoteFiles
 import com.papercache.mobile.util.PreviewLine
 import com.papercache.mobile.util.previewLines
-import com.papercache.mobile.util.toggleTask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -121,7 +120,7 @@ fun EditorScreen(
             HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
             val page = Modifier.weight(1f).fillMaxWidth()
             if (preview) {
-                PreviewPage(note.content, !note.busy, page, onChange = vm::onEditorChange)
+                PreviewPage(note.content, !note.busy, page, onToggle = vm::togglePreviewTask)
             } else {
                 OutlinedTextField(
                     value = note.content,
@@ -164,7 +163,7 @@ fun EditorScreen(
 }
 
 @Composable
-private fun PreviewPage(content: String, enabled: Boolean, modifier: Modifier, onChange: (String) -> Unit) {
+private fun PreviewPage(content: String, enabled: Boolean, modifier: Modifier, onToggle: (Int, String) -> Unit) {
     val lines by produceState<List<PreviewLine>>(emptyList(), content) {
         value = withContext(Dispatchers.Default) { previewLines(content) }
     }
@@ -183,7 +182,7 @@ private fun PreviewPage(content: String, enabled: Boolean, modifier: Modifier, o
                             checked = line.checked,
                             enabled = enabled,
                             modifier = Modifier.semantics { contentDescription = "Task: " + line.text },
-                            onCheckedChange = { onChange(toggleTask(content, index, line.source)) },
+                            onCheckedChange = { onToggle(index, line.source) },
                         )
                         Text(line.text, textDecoration = if (line.checked) TextDecoration.LineThrough else null)
                     }

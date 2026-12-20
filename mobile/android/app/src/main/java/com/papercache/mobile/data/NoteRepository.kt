@@ -70,11 +70,14 @@ class NoteRepository(private val dao: NoteDao) {
         for (i in 2..(taken.size + 2)) {
             val leaf = stem.take(55) + " ($i).md"
             val candidate = if (folder.isEmpty()) leaf else "$folder/$leaf"
-            if (NoteFiles.toMarkdownPath(candidate) != null && NoteFiles.collisionKey(candidate) !in taken) {
-                return candidate
+            val portable = NoteFiles.toMarkdownPath(candidate)
+            if (portable != null) {
+                if (NoteFiles.collisionKey(portable) !in taken) return portable
+            } else {
+                // Fall back only for an unrepresentably long or malformed original name.
+                val fallback = "Imported note ($i).md"
+                if (NoteFiles.collisionKey(fallback) !in taken) return fallback
             }
-            val fallback = "Imported note ($i).md"
-            if (NoteFiles.collisionKey(fallback) !in taken) return fallback
         }
         error("No available note name")
     }

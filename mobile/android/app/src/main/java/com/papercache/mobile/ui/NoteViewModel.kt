@@ -9,6 +9,7 @@ import com.papercache.mobile.data.Note
 import com.papercache.mobile.data.NoteRepository
 import com.papercache.mobile.util.Autosave
 import com.papercache.mobile.util.NoteFiles
+import com.papercache.mobile.util.toggleTask
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -120,6 +121,10 @@ class NoteViewModel(private val repo: NoteRepository) : ViewModel() {
         if (current.busy || current.content == content) return
         _editor.value = current.copy(content = content, save = SaveState.SAVING)
         autosave.schedule(current.noteId, content)
+    }
+
+    fun togglePreviewTask(index: Int, source: String) {
+        _editor.value?.let { onEditorChange(toggleTask(it.content, index, source)) }
     }
 
     fun createNote() = createFrom("Could not create note.") { id ->

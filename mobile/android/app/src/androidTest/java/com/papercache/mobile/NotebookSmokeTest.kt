@@ -31,11 +31,17 @@ class NotebookSmokeTest {
         rule.onNodeWithText("Emulator test").assertIsDisplayed()
         rule.onNodeWithContentDescription("Note actions").performClick()
         rule.onNodeWithText("Move to Trash").performClick()
+        rule.waitUntil(timeoutMillis = 5_000) {
+            rule.onAllNodesWithText("Undo").fetchSemanticsNodes().isNotEmpty()
+        }
         rule.onNodeWithText("Undo").performClick()
         rule.waitUntil(timeoutMillis = 5_000) {
             rule.onAllNodesWithText("# Emulator test").fetchSemanticsNodes().isNotEmpty()
         }
         rule.activityRule.scenario.recreate()
+        rule.waitUntil(timeoutMillis = 5_000) {
+            rule.onAllNodesWithText("# Emulator test").fetchSemanticsNodes().isNotEmpty()
+        }
         rule.onNodeWithText("# Emulator test").assertIsDisplayed()
     }
 }
