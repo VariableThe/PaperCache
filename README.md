@@ -106,6 +106,10 @@ PaperCache brings AI right into your note — no subscription, no middleman. You
 - **Free Models (OpenRouter):** Don't have an AI subscription? Get a free key at [OpenRouter](https://openrouter.ai/keys), set your Base URL to `https://openrouter.ai/api/v1`, and try a powerful free model like `nvidia/nemotron-3-super-120b-a12b:free`.
 - **Local LLMs:** Works seamlessly with local models like Ollama by pointing the Base URL to your local instance.
 
+### Local MCP (optional)
+
+To let a trusted MCP client list, search and read Markdown notes from a folder you select, see the [read-only stdio server](mcp/README.md). It runs separately from the desktop app and is never enabled automatically.
+
 ---
 
 ## Support

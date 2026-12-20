@@ -2,6 +2,13 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-20 (MCP: optional read-only Markdown access)
+**Change:** Isolated the MCP work from #95 as a standalone stdio package. Require an explicit local vault and expose only bounded list, search and read operations. Added temporary-vault and compiled-client tests to CI.
+
+**Details/Why:** Allow a trusted client to read selected notes without enabling writes or connecting it automatically. Exclude private metadata, command templates, non-Markdown files and links. No changes to desktop behavior, Android, sync or release versions.
+
+**Files changed:** `mcp/`, `.github/workflows/ci.yml`, `README.md`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-20 (Desktop: autosave follows the edited note)
 **Change:** Flush the pending debounced save when switching notes. Before renaming, wait for any active write and save the latest content; edits made during the rename follow the new filename.
 
