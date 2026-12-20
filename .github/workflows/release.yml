@@ -1,5 +1,10 @@
 name: Release
 on:
+  # One-time release on the reviewed v0.6.2 note addition. Later releases
+  # remain manual, and an edit to this note cannot publish another build.
+  push:
+    branches: [main]
+    paths: ['notes/New Features in v0.6.2.md']
   workflow_dispatch:
     inputs:
       version:
@@ -20,7 +25,11 @@ concurrency:
 
 jobs:
   verify:
-    if: github.ref == 'refs/heads/main' && inputs.commit == github.sha
+    if: >-
+      github.repository == 'VariableThe/PaperCache' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && inputs.commit == github.sha))
     uses: ./.github/workflows/ci.yml
 
   stage:
@@ -40,7 +49,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED_VERSION: ${{ inputs.version }}
+          EXPECTED_VERSION: ${{ github.event_name == 'push' && '0.6.2' || inputs.version }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           plan=$(node scripts/release-plan.mjs)
@@ -54,6 +64,14 @@ jobs:
           test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$release_sha"
           notes="notes/New Features in v${new_version}.md"
           test -s "$notes"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            # Require an actual addition in this exact push, not an edit or
+            # a later merge of an already-bumped main.
+            [[ "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ && "$PUSH_BEFORE" != 0000000000000000000000000000000000000000 ]]
+            git fetch --no-tags --depth=1 origin "$PUSH_BEFORE"
+            test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$PUSH_BEFORE"
+            test "$(git diff --name-only --diff-filter=A "$PUSH_BEFORE" "$release_sha" -- "$notes")" = "$notes"
+          fi
 
           # Enumerate matching releases with an authenticated, failure-sensitive API
           # call; a network error must not be mistaken for an absent release.
@@ -195,38 +213,3 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > "$tmp/release.json"
           node scripts/verify-release-assets.mjs "$tmp" "$TAG" "$VERSION" "$GITHUB_REPOSITORY"
           gh release edit "$TAG" --draft=false --latest
-
-  update-homebrew:
-    needs: [stage, publish]
-    runs-on: macos-latest
-    steps:
-      - name: Checkout Homebrew Tap
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          repository: VariableThe/homebrew-tap
-          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          path: homebrew-tap
-
-      - name: Download macOS App
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION=${{ needs.stage.outputs.version }}
-          gh release download v$VERSION --pattern "*aarch64.app.tar.gz" --repo $GITHUB_REPOSITORY
-
-          # Calculate SHA256 of the downloaded archive
-          APP_FILE=$(ls *aarch64.app.tar.gz | head -n 1)
-          SHA256=$(shasum -a 256 "$APP_FILE" | awk '{ print $1 }')
-
-          # Update the rb file
-          cd homebrew-tap
-          sed -i '' "s/url .*/url \"https:\/\/github.com\/VariableThe\/PaperCache\/releases\/download\/v$VERSION\/$APP_FILE\"/" Casks/papercache.rb
-          sed -i '' "s/version \".*\"/version \"$VERSION\"/" Casks/papercache.rb
-          sed -i '' "s/sha256 arm: * \".*\"/sha256 arm:   \"$SHA256\"/" Casks/papercache.rb
-
-          # Commit and Push
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Casks/papercache.rb
-          git commit -m "Bump PaperCache to $VERSION" || echo "No changes to commit"
-          git push

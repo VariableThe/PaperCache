@@ -2,6 +2,13 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-21 (v0.6.2 desktop release)
+**Change:** Align all desktop version declarations and lockfiles, and record the reviewed note-preservation fixes in the release notes. Keep desktop release verification intact and move the Homebrew cask change to a separate pull request.
+
+**Details/Why:** A Homebrew update must use the final published Mac archive and pass tap review and checks. Only the reviewed addition of the exact v0.6.2 release note on main can trigger this one release without manual dispatch, and only if the workflow is still on the reviewed commit. Later versions are still manual. No Android, sync or standalone MCP package version changes.
+
+**Files changed:** `package.json`, `package-lock.json`, `src-tauri/{tauri.conf.json,Cargo.toml,Cargo.lock}`, `.github/workflows/release.yml`, `CONTRIBUTING.md`, `CHANGELOG.md`, `notes/New Features in v0.6.2.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (Desktop: preserve notes on upgrade, load and delete)
 **Change:** Seed missing starter files without replacing edits. Restrict onboarding cleanup to unchanged bundled guides. Keep the existing IPC commands. Distinguish loading, read failure and empty notebooks; require a successful save before opening a new note. Share confirmed deletion and selection handling across search, tag and editor actions.
 
