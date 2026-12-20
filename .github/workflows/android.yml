@@ -5,11 +5,15 @@ on:
     paths:
       - 'mobile/android/**'
       - '.github/workflows/android.yml'
+      - 'src-tauri/icons/128x128@2x.png'
+      - 'src-tauri/icons/android/**'
   push:
     branches: [main]
     paths:
       - 'mobile/android/**'
       - '.github/workflows/android.yml'
+      - 'src-tauri/icons/128x128@2x.png'
+      - 'src-tauri/icons/android/**'
 permissions:
   contents: read
 concurrency:
@@ -32,6 +36,8 @@ jobs:
         run: |
           echo '498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+      - name: Verify the shared desktop icon
+        run: cmp "../../src-tauri/icons/128x128@2x.png" "app/src/main/res/drawable-nodpi/papercache_desktop_logo.png"
       - name: Build and test
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"

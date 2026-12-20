@@ -1,14 +1,17 @@
 package com.papercache.mobile.ui
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -31,22 +34,24 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.papercache.mobile.R
 import com.papercache.mobile.data.Note
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,12 +65,25 @@ fun NoteListScreen(
     val query by vm.searchQuery.collectAsStateWithLifecycle()
     val results by vm.searchResults.collectAsStateWithLifecycle()
     var showMenu by remember { mutableStateOf(false) }
+    var openActionsId by rememberSaveable { mutableStateOf<String?>(null) }
 
     Scaffold(
         modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
-                title = { Text("PaperCache") },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Image(
+                            painterResource(R.drawable.papercache_desktop_logo),
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Text("PaperCache")
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 actions = {
                     IconButton(onClick = { showMenu = true }) {
@@ -131,7 +149,20 @@ fun NoteListScreen(
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
                     items(results.notes, key = Note::noteId) { note ->
-                        NoteRow(note, onOpen = { vm.openNote(note.noteId) }, onTrash = { vm.moveToTrash(note.noteId) })
+                        NoteRow(
+                            note,
+                            showActions = openActionsId == note.noteId,
+                            onShowActions = { openActionsId = note.noteId },
+                            onHideActions = { if (openActionsId == note.noteId) openActionsId = null },
+                            onOpen = {
+                                openActionsId = null
+                                vm.openNote(note.noteId)
+                            },
+                            onTrash = {
+                                openActionsId = null
+                                vm.moveToTrash(note.noteId)
+                            },
+                        )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
@@ -140,30 +171,20 @@ fun NoteListScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NoteRow(note: Note, onOpen: () -> Unit, onTrash: () -> Unit) {
-    val dismissState = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
-        if (value == SwipeToDismissBoxValue.EndToStart) onTrash()
-        false
-    })
-    SwipeToDismissBox(
-        state = dismissState,
-        enableDismissFromStartToEnd = false,
-        backgroundContent = {
-            Box(
-                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Icon(Icons.Filled.Delete, null, Modifier.padding(end = 24.dp), tint = MaterialTheme.colorScheme.onErrorContainer)
-            }
-        },
-    ) {
+private fun NoteRow(
+    note: Note,
+    showActions: Boolean,
+    onShowActions: () -> Unit,
+    onHideActions: () -> Unit,
+    onOpen: () -> Unit,
+    onTrash: () -> Unit,
+) {
+    val title = note.path.substringAfterLast('/').removeSuffix(".md")
+    Column(Modifier.padding(horizontal = 6.dp)) {
         ListItem(
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
-            headlineContent = {
-                Text(note.path.substringAfterLast('/').removeSuffix(".md"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            },
+            headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             supportingContent = {
                 Column {
                     val folder = note.path.substringBeforeLast('/', "")
@@ -183,10 +204,27 @@ private fun NoteRow(note: Note, onOpen: () -> Unit, onTrash: () -> Unit) {
                 }
             },
             trailingContent = {
-                IconButton(onClick = onTrash) { Icon(Icons.Filled.Delete, contentDescription = "Move note to Trash") }
+                IconButton(onClick = if (showActions) onHideActions else onShowActions) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = if (showActions) "Hide actions for $title" else "Show actions for $title")
+                }
             },
-            modifier = Modifier.clickable(onClick = onOpen),
+            modifier = Modifier.testTag("note-row")
+                .paperSwipe(onForward = onShowActions, onBackward = onHideActions)
+                .clickable(onClick = onOpen),
         )
+        AnimatedVisibility(visible = showActions) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onHideActions) { Text("Close") }
+                TextButton(onClick = onTrash) {
+                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Text("Move to Trash", Modifier.padding(start = 6.dp))
+                }
+            }
+        }
     }
 }
 

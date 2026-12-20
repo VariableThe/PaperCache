@@ -3,7 +3,8 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@drawable/ic_notebook"
+        android:icon="@mipmap/papercache_launcher"
+        android:roundIcon="@mipmap/papercache_launcher_round"
         android:label="${appName}"
         android:supportsRtl="true"
         android:theme="@style/Theme.PaperCache">

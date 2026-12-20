@@ -37,6 +37,8 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    // Reuse the repository's desktop-generated legacy launcher sizes.
+    sourceSets.getByName("main").res.srcDir(rootProject.file("../../src-tauri/icons/android"))
     buildFeatures {
         compose = true
     }

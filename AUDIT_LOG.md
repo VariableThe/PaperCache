@@ -2,6 +2,13 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-21 (Android: shared branding and swipe controls)
+**Change:** Use the original desktop mark in the notebook and Android launcher. Swiping the editor title changes mode; swiping a notebook row reveals or hides its actions.
+
+**Details/Why:** Keep the Android preview recognizable and easy to use one-handed. Gestures are scoped to the title or rows, mirror in right-to-left layouts, and never trash notes. Standard tappable controls remain enabled. Device tests use real touches and check both adaptive icon routes.
+
+**Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (Android: offline notebook preview)
 **Change:** Reused the Android portion of #95/#96 on current main. Added an installable debug preview, native light/dark UI, Markdown preview with task toggles and explicit document import/export.
 

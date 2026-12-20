@@ -12,6 +12,12 @@ The **Android preview** GitHub Actions run produces `papercache-android-preview`
 4. In **Notebook actions → Import Markdown**, choose a UTF-8 `.md` document (up to 512 KiB). A same-name note is imported as a new copy, never overwritten. From **Note actions → Export Markdown**, save the current text using Android's file picker. A desktop PaperCache note can be transferred this way without exposing an entire vault.
 5. Switch Android's system theme between light and dark to try both paper palettes.
 
+## Gestures
+
+- Swipe left across a note's **title** to Preview and right to return to Edit. The editor and preview body still support scrolling and text selection.
+- Swipe left across a **notebook row** to reveal actions, and right to close them. A swipe never moves a note to Trash.
+- Use **Preview**, **Edit** and a row's **More actions** button if you prefer tapping or use TalkBack or a keyboard. Directions mirror in right-to-left layouts; Android still handles back gestures at the edges.
+
 ## What is not in the preview
 
 - No automatic sync, Google Drive/Nextcloud login, account connection, or network permission. Markdown transfer is manual, not a sync engine.
@@ -31,5 +37,7 @@ cd mobile/android
 ```
 
 CI verifies the Gradle wrapper, tests the compiled app against an Android 35 emulator with synthetic notes, and checks the APK signature. No release keys or user data are used. The desktop install and release workflow are unchanged.
+
+The launcher and notebook use the same PaperCache artwork as the desktop app. If the desktop artwork changes, update the exact Android copy in `app/src/main/res/drawable-nodpi/papercache_desktop_logo.png` from `src-tauri/icons/128x128@2x.png`; CI checks that those files match.
 
 The bundled JetBrains Mono typeface is distributed under the [SIL Open Font License](JetBrainsMono-OFL.txt).
