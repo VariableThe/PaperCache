@@ -1,3 +1,4 @@
+import { renameNoteWithAutosave } from '../lib/noteAutosave'
 import { useAppStore } from '../store/useAppStore'
 
 export function NoteTitleBar() {
@@ -46,13 +47,11 @@ export function NoteTitleBar() {
       const newId = parts.join('/')
 
       try {
-        const success = await window.electronAPI.renameNote(activeNote.id, newId)
-        if (success) {
-          setNotes((prev) => prev.map((n) => (n.id === activeNote.id ? { ...n, id: newId } : n)))
-        }
+        await renameNoteWithAutosave(activeNote.id, newId)
       } catch (e) {
         // eslint-disable-next-line no-console
         console.error('Failed to rename note', e)
+        useAppStore.getState().addToast({ message: `Could not rename note: ${e}`, type: 'error' })
       }
     }
   }

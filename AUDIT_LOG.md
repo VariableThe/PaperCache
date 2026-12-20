@@ -2,6 +2,24 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-20 (Desktop: autosave follows the edited note)
+**Change:** Flush the pending debounced save when switching notes. Before renaming, wait for any active write and save the latest content; edits made during the rename follow the new filename.
+
+**Details/Why:** Switching notes used to drop recent edits. A rename also changes the note ID, so discarding the old-ID save without writing before the move leaves stale contents on disk. Serializing writes and the move prevents that loss and prevents a delayed write from restoring the old name. A note removed from the store before its pending save no longer gets written back.
+
+**Files changed:** `src/components/Editor.tsx`, `src/components/Editor.test.tsx`, `src/components/NoteTitleBar.tsx`, `src/lib/noteAutosave.ts`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+---
+
+## 2026-12-20 (Rename no longer overwrites another note)
+**Change:** `rename_note` refuses a destination that is a different existing file, and the title bar shows rename errors as a toast.
+
+**Details/Why:** `fs::rename` replaces an existing destination on macOS, Linux and Windows, so renaming a note to another note's name silently destroyed that note's content. An existing destination is still accepted when it canonicalizes to the same path as the source, which covers a case-only rename on macOS and Windows. On Linux, `canonicalize` keeps the requested case, so a case-only rename in a case-insensitive directory is refused. Rust unit tests use temporary directories, and a component test covers the toast.
+
+**Files changed:** `src-tauri/src/commands/fs.rs`, `src/components/NoteTitleBar.tsx`, `src/components/NoteTitleBar.test.tsx`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+---
+
 ## 2026-12-20 (Typecheck script checks the TypeScript projects)
 **Change:** `npm run typecheck` now runs `tsc -b`. The root `tsconfig.json` only references `tsconfig.app.json` and `tsconfig.node.json`, and `tsc --noEmit` does not follow references, so the script checked no files and passed even with type errors. The CI typecheck step and the pre-PR check now cover `src/` and `vite.config.ts`, as `npm run build` already did. No app code changes.
 

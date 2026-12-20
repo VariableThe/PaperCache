@@ -10,11 +10,11 @@ import CodeMirror from '@uiw/react-codemirror'
 import { ViewUpdate } from '@codemirror/view'
 import { useAppStore } from '../store/useAppStore'
 import { useSettingsStore } from '../store/useSettingsStore'
+import { flushNoteSave, scheduleNoteSave } from '../lib/noteAutosave'
 
 import { useEditorExtensions } from '../lib/editor/extensions'
 import { MathEvaluator } from '../lib/editor/MathEvaluator'
 import { type TransactionSpec } from '@codemirror/state'
-const SAVE_DEBOUNCE_MS = 500
 
 import { EditorView } from '@codemirror/view'
 
@@ -37,6 +37,7 @@ export const Editor = forwardRef<EditorRef, EditorProps>(
     const currentNoteIndex = useAppStore((state) => state.currentNoteIndex)
     const activeNote = notes[currentNoteIndex] || { id: '', content: '', mtime: 0 }
 
+    const activeNoteId = activeNote.id
     const themePreset = useSettingsStore((state) => state.themePreset)
 
     const editorRef = useRef<EditorRef>(null)
@@ -58,23 +59,19 @@ export const Editor = forwardRef<EditorRef, EditorProps>(
       editorRef.current?.view?.requestMeasure()
     }, [noteFontFamily, noteFontSize, noteFontWeight])
 
-    const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
     const handleEditorChange = useCallback(
       (val: string, viewUpdate?: ViewUpdate) => {
         setNotes((prevNotes) => {
           const updatedNotes = [...prevNotes]
-          if (updatedNotes[currentNoteIndex]) {
-            const note = updatedNotes[currentNoteIndex]
-            updatedNotes[currentNoteIndex] = {
+          const noteIndex = updatedNotes.findIndex((note) => note.id === activeNoteId)
+          const note = updatedNotes[noteIndex]
+          if (note) {
+            updatedNotes[noteIndex] = {
               ...note,
               content: val,
             }
 
-            if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
-            saveTimeoutRef.current = setTimeout(() => {
-              window.electronAPI.saveNote(note.id, val)
-            }, SAVE_DEBOUNCE_MS)
+            scheduleNoteSave(note.id)
           }
           return updatedNotes
         })
@@ -86,7 +83,7 @@ export const Editor = forwardRef<EditorRef, EditorProps>(
           }
         }
       },
-      [currentNoteIndex, setNotes]
+      [activeNoteId, setNotes]
     )
 
     const extensions = useEditorExtensions()
@@ -101,11 +98,10 @@ export const Editor = forwardRef<EditorRef, EditorProps>(
       return () => window.removeEventListener('focus', handleWindowFocus)
     }, [])
 
+    // Flush the note that was active, not whatever now occupies its index.
     useEffect(() => {
-      return () => {
-        if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
-      }
-    }, [currentNoteIndex])
+      return () => flushNoteSave(activeNoteId)
+    }, [activeNoteId])
 
     useEffect(() => {
       if (editorRef.current?.view) {
