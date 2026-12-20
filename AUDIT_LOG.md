@@ -3,11 +3,20 @@
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
 ## 2026-12-20 (Desktop: autosave follows the edited note)
-**Change:** Write the pending debounced save when the active note changes instead of discarding it, and skip that write if the note was deleted in the meantime.
+**Change:** Flush the pending debounced save when switching notes. Before renaming, wait for any active write and save the latest content; edits made during the rename follow the new filename.
 
-**Details/Why:** Switching notes cleared the 500 ms save timer, so keystrokes made just before a switch (for example, typing and then pressing the new-note shortcut) never reached disk. When the note being edited was deleted within 500 ms of its last keystroke and the selected index stayed the same, the old timer wrote the deleted note back; every delete path asks for confirmation first, so this was rare. Open PR #95 contains an earlier version of the flush inside a much larger change; this brings only the desktop fix to main. Component tests cover switching, a new note opening at the same index, and deletion.
+**Details/Why:** Switching notes used to drop recent edits. A rename also changes the note ID, so discarding the old-ID save without writing before the move leaves stale contents on disk. Serializing writes and the move prevents that loss and prevents a delayed write from restoring the old name. A note removed from the store before its pending save no longer gets written back.
 
-**Files changed:** `src/components/Editor.tsx`, `src/components/Editor.test.tsx`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+**Files changed:** `src/components/Editor.tsx`, `src/components/Editor.test.tsx`, `src/components/NoteTitleBar.tsx`, `src/lib/noteAutosave.ts`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+---
+
+## 2026-12-20 (Rename no longer overwrites another note)
+**Change:** `rename_note` refuses a destination that is a different existing file, and the title bar shows rename errors as a toast.
+
+**Details/Why:** `fs::rename` replaces an existing destination on macOS, Linux and Windows, so renaming a note to another note's name silently destroyed that note's content. An existing destination is still accepted when it canonicalizes to the same path as the source, which covers a case-only rename on macOS and Windows. On Linux, `canonicalize` keeps the requested case, so a case-only rename in a case-insensitive directory is refused. Rust unit tests use temporary directories, and a component test covers the toast.
+
+**Files changed:** `src-tauri/src/commands/fs.rs`, `src/components/NoteTitleBar.tsx`, `src/components/NoteTitleBar.test.tsx`, `CHANGELOG.md`, `AUDIT_LOG.md`.
 
 ---
 
