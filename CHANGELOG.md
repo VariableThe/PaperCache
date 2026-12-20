@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Read-only [sync preflight](sync/README.md) for validating and comparing experimental version 1 snapshots before attempting any provider setup.
 - Optional [read-only MCP server](mcp/README.md) for listing, searching and reading Markdown notes in an explicitly selected local folder.
 
 ### Fixed

@@ -2,6 +2,13 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-21 (Sync: read-only snapshot preflight)
+**Change:** Added a version 1 protocol preview and its wire fixtures from #95. The new CLI replays records, checks the portable note bytes and reports conflicts, incomplete histories and unrelated vault IDs without writes.
+
+**Details/Why:** A missing file, mismatched index, or failed provider must not become an overwrite or deletion. The CLI tests both metadata and actual content against synthetic folder copies. Live synchronization and provider setup are explicitly out of scope.
+
+**Files changed:** `sync/`, `docs/sync-protocol.md`, `.github/workflows/sync-preview.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-20 (MCP: optional read-only Markdown access)
 **Change:** Isolated the MCP work from #95 as a standalone stdio package. Require an explicit local vault and expose only bounded list, search and read operations. Added temporary-vault and compiled-client tests to CI.
 
