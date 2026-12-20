@@ -36,9 +36,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -164,8 +164,9 @@ fun EditorScreen(
 
 @Composable
 private fun PreviewPage(content: String, enabled: Boolean, modifier: Modifier, onToggle: (Int, String) -> Unit) {
-    val lines by produceState<List<PreviewLine>>(emptyList(), content) {
-        value = withContext(Dispatchers.Default) { previewLines(content) }
+    var lines by remember(content) { mutableStateOf<List<PreviewLine>>(emptyList()) }
+    LaunchedEffect(content) {
+        lines = withContext(Dispatchers.Default) { previewLines(content) }
     }
     if (content.isBlank()) {
         NotebookMessage("Nothing to preview yet.")
