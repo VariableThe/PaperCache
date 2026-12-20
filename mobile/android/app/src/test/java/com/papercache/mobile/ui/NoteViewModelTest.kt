@@ -1,9 +1,13 @@
 package com.papercache.mobile.ui
 
+import com.papercache.mobile.data.DraftRecoveryStore
 import com.papercache.mobile.data.FakeNoteDao
 import com.papercache.mobile.data.Note
 import com.papercache.mobile.data.NoteRepository
+import com.papercache.mobile.data.RecoveredCopy
+import com.papercache.mobile.data.RecoveryDraft
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -174,7 +178,7 @@ class NoteViewModelTest {
     @Test
     fun staleEditorKeepsItsDraftAndRecoversWithoutReplacingTheOtherEditor() = runTest(mainDispatcher) {
         seedNote("a", "a.md")
-        val older = NoteViewModel(repo)
+        val older = NoteViewModel(repo, recovery = FakeRecoveryStore(repo))
         val newer = NoteViewModel(NoteRepository(dao))
         older.openNote("a")
         newer.openNote("a")
@@ -190,7 +194,7 @@ class NoteViewModelTest {
         assertTrue(older.autosave.requiresRecovery("a"))
 
         older.trashCurrent()
-        older.onEditorChange("further edits to the draft")
+        older.onEditorChange("cannot change an already parked draft")
         older.flushEdits()
         advanceUntilIdle()
         assertFalse(dao.get("a")!!.deleted)
@@ -200,14 +204,18 @@ class NoteViewModelTest {
         older.closeEditor()
         older.openNote("a")
         advanceUntilIdle()
-        assertEquals("further edits to the draft", older.editor.value?.content)
+        assertEquals("from the first editor", older.editor.value?.content)
         older.saveDraftAsCopy()
         advanceUntilIdle()
         assertEquals("committed by the second editor", dao.get("a")?.content)
-        assertEquals("further edits to the draft", older.editor.value?.content)
+        assertEquals("from the first editor", older.editor.value?.content)
         assertEquals("a (recovered).md", older.editor.value?.path)
         assertEquals(SaveState.SAVED, older.editor.value?.save)
         assertFalse(older.autosave.isDirty())
+        older.onEditorChange("continue editing the recovered copy")
+        advanceUntilIdle()
+        assertEquals("continue editing the recovered copy", dao.get(older.editor.value!!.noteId)?.content)
+        assertEquals("committed by the second editor", dao.get("a")?.content)
     }
 
     @Test
@@ -230,3 +238,24 @@ class NoteViewModelTest {
 
 // (Concurrent-rename race coverage lives in NoteRepositoryTest — it is a
 // repository-level check-then-write race, not a ViewModel concern.)
+
+private class FakeRecoveryStore(private val notes: NoteRepository) : DraftRecoveryStore {
+    override val drafts = MutableStateFlow<List<RecoveryDraft>>(emptyList())
+    private val saved = mutableMapOf<String, RecoveredCopy>()
+
+    override suspend fun park(draft: RecoveryDraft) {
+        if (draft.draftId !in saved && drafts.value.none { it.draftId == draft.draftId }) drafts.value += draft
+    }
+
+    override suspend fun saveCopy(draftId: String, pending: RecoveryDraft?): RecoveredCopy? {
+        saved[draftId]?.let { return it.copy(created = false) }
+        val draft = drafts.value.firstOrNull { it.draftId == draftId } ?: pending ?: return null
+        val copyId = "recovery-$draftId"
+        val requested = draft.path.removeSuffix(".md") + " (recovered).md"
+        notes.createCopy(copyId, requested, requireNotNull(draft.content), 44L)
+        val copied = RecoveredCopy(draft.sourceNoteId, copyId, created = true)
+        saved[draftId] = copied
+        drafts.value = drafts.value.filterNot { it.draftId == draftId }
+        return copied
+    }
+}

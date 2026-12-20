@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.papercache.mobile.data.DraftRecoveryStore
 import com.papercache.mobile.data.Note
 import com.papercache.mobile.data.NoteRepository
 import com.papercache.mobile.data.NoteStamp
+import com.papercache.mobile.data.RecoveryDraft
 import com.papercache.mobile.data.stamp
 import com.papercache.mobile.sync.ExchangeDecision
 import com.papercache.mobile.sync.NoteBundle
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -35,7 +38,7 @@ import kotlinx.coroutines.launch
 internal enum class SaveState { SAVED, SAVING, FAILED, CONFLICT }
 
 // Succession is local to this editor. Only its own successful write may advance the base text.
-internal class EditableSnapshot(var stamp: NoteStamp)
+internal class EditableSnapshot(var stamp: NoteStamp, val recoveryId: String = UUID.randomUUID().toString())
 internal data class EditorDraft(val content: String, val path: String, val base: EditableSnapshot)
 
 internal data class EditorState(
@@ -54,16 +57,33 @@ internal data class TrashReceipt(val noteId: String, val epoch: Long)
 internal data class Notice(val text: String, val undoTrash: TrashReceipt? = null, val recoverDraft: String? = null)
 
 internal data class PendingExchange(val bundle: NoteBundle, val decision: ExchangeDecision)
+internal data class RecoveryList(val drafts: List<RecoveryDraft> = emptyList(), val unavailable: Boolean = false)
 
 class NoteViewModel internal constructor(
     private val repo: NoteRepository,
     private val exchange: NoteBundleRepository? = null,
+    private val recovery: DraftRecoveryStore? = null,
 ) : ViewModel() {
     private val _exchangePreview = MutableStateFlow<PendingExchange?>(null)
     internal val exchangePreview = _exchangePreview.asStateFlow()
     private val _searchQuery = MutableStateFlow("")
     val searchQuery = _searchQuery.asStateFlow()
     private val refresh = MutableStateFlow(0)
+    private val memoryRecoveries = MutableStateFlow<Map<String, RecoveryDraft>>(emptyMap())
+    private val _savingRecoveries = MutableStateFlow<Set<String>>(emptySet())
+    internal val savingRecoveries = _savingRecoveries.asStateFlow()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal val recoveries = combine(
+        refresh.flatMapLatest {
+            recovery?.drafts?.map { RecoveryList(it) }?.catch { emit(RecoveryList(unavailable = true)) }
+                ?: flowOf(RecoveryList())
+        },
+        memoryRecoveries,
+    ) { saved, memory ->
+        saved.copy(drafts = (saved.drafts + memory.values).distinctBy(RecoveryDraft::draftId)
+            .sortedByDescending(RecoveryDraft::parkedAt))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RecoveryList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val searchResults = combine(_searchQuery, refresh) { query, _ -> query }
@@ -95,7 +115,7 @@ class NoteViewModel internal constructor(
             _editor.value?.takeIf { it.noteId == id && it.base === draft.base }?.let {
                 _editor.value = it.copy(save = SaveState.CONFLICT)
             }
-            notify("The note changed elsewhere. Your draft is still available.", recoverDraft = id)
+            parkRecovery(id, draft)
         },
     ) { id, draft ->
         try {
@@ -170,9 +190,9 @@ class NoteViewModel internal constructor(
 
     fun onEditorChange(content: String) {
         val current = _editor.value ?: return
-        if (current.busy || current.content == content) return
-        val save = if (current.save == SaveState.CONFLICT) SaveState.CONFLICT else SaveState.SAVING
-        _editor.value = current.copy(content = content, save = save)
+        // A parked draft is a read-only snapshot. Recover a copy before continuing to edit.
+        if (current.busy || current.save == SaveState.CONFLICT || current.content == content) return
+        _editor.value = current.copy(content = content, save = SaveState.SAVING)
         autosave.schedule(current.noteId, EditorDraft(content, current.path, current.base))
     }
 
@@ -277,27 +297,70 @@ class NoteViewModel internal constructor(
         }
     }
 
+    private fun recoveryRecord(noteId: String, draft: EditorDraft): RecoveryDraft = RecoveryDraft(
+        draftId = draft.base.recoveryId,
+        sourceNoteId = noteId,
+        path = draft.path,
+        content = draft.content,
+        parkedAt = System.currentTimeMillis(),
+    )
+
+    private fun parkRecovery(noteId: String, draft: EditorDraft) {
+        val record = recoveryRecord(noteId, draft)
+        memoryRecoveries.value += record.draftId to record
+        val store = recovery ?: return
+        viewModelScope.launch {
+            try {
+                store.park(record)
+                memoryRecoveries.value -= record.draftId
+                notify("The note changed. Your draft is saved in Recovery drafts.", recoverDraft = record.draftId)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                notify("Recovery storage failed. Keep the app open to save your draft as a copy.", recoverDraft = record.draftId)
+            }
+        }
+    }
+
     fun saveDraftAsCopy() {
         val current = _editor.value ?: return
         if (current.busy || current.save != SaveState.CONFLICT) return
-        val draft = current.draft()
-        _editor.value = current.copy(busy = true)
+        val pending = autosave.latest(current.noteId) ?: current.draft()
+        saveRecoveryCopy(pending.base.recoveryId, recoveryRecord(current.noteId, pending))
+    }
+
+    fun saveRecoveryCopy(draftId: String) = saveRecoveryCopy(draftId, memoryRecoveries.value[draftId])
+
+    private fun saveRecoveryCopy(draftId: String, draft: RecoveryDraft?) {
+        val store = recovery ?: return
+        if (draftId in _savingRecoveries.value) return
+        _savingRecoveries.value += draftId
+        _editor.value?.takeIf { it.base.recoveryId == draftId }?.let { _editor.value = it.copy(busy = true) }
         viewModelScope.launch {
-            val copyId = UUID.randomUUID().toString()
-            var saved = false
-            reportErrors("Could not save a separate copy. Your draft is still here.") {
-                val name = draft.path.removeSuffix(".md") + " (recovered).md"
-                repo.createCopy(copyId, name, draft.content, System.currentTimeMillis())
-                val recovered = autosave.latest(current.noteId)
-                if (recovered != null && recovered.base === draft.base && recovered.content == draft.content) {
-                    autosave.cancel(current.noteId)
+            try {
+                val saved = store.saveCopy(draftId, draft)
+                if (saved == null) {
+                    notify("This recovery draft is no longer available.")
+                    return@launch
                 }
-                saved = true
-            }
-            updateEditor(current.noteId) { copy(busy = false) }
-            if (saved) {
-                notify("Draft saved as a separate note.")
-                openNote(copyId)
+                memoryRecoveries.value -= draftId
+                // Don't discard a different parked draft, even if it came from the same note.
+                if (autosave.latest(saved.sourceNoteId)?.base?.recoveryId == draftId) {
+                    autosave.cancel(saved.sourceNoteId)
+                }
+                notify(if (saved.created) "Draft saved as a separate note." else "This draft already has a separate copy.")
+                if (_editor.value?.base?.recoveryId == draftId) {
+                    ++openRequest
+                    _editor.value = null
+                    openNote(saved.copyId)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                notify("Could not save a separate copy. Your draft was not removed.", recoverDraft = draftId)
+            } finally {
+                _savingRecoveries.value -= draftId
+                _editor.value?.takeIf { it.base.recoveryId == draftId }?.let { _editor.value = it.copy(busy = false) }
             }
         }
     }
@@ -396,8 +459,12 @@ class NoteViewModel internal constructor(
     }
 
     companion object {
-        internal fun factory(repo: NoteRepository, exchange: NoteBundleRepository): ViewModelProvider.Factory = viewModelFactory {
-            initializer { NoteViewModel(repo, exchange) }
+        internal fun factory(
+            repo: NoteRepository,
+            exchange: NoteBundleRepository,
+            recovery: DraftRecoveryStore,
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer { NoteViewModel(repo, exchange, recovery) }
         }
     }
 }

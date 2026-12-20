@@ -39,11 +39,14 @@ class NoteRepository(private val dao: NoteDao) {
 
     /** Always insert a new identity; never replace an existing note or revive one in Trash. */
     suspend fun createCopy(noteId: String, requested: String, content: String, mtime: Long): String =
-        pathMutex.withLock {
-            val path = availablePath(NoteFiles.toMarkdownPath(requested) ?: "Imported note.md")
-            dao.insert(Note(noteId = noteId, path = path, content = content, mtime = mtime))
-            path
-        }
+        pathMutex.withLock { insertCopyUnderPathClaim(noteId, requested, content, mtime) }
+
+    /** Caller already holds withPathClaims, e.g. when atomically consuming a recovery receipt. */
+    internal suspend fun insertCopyUnderPathClaim(noteId: String, requested: String, content: String, mtime: Long): String {
+        val path = availablePath(NoteFiles.toMarkdownPath(requested) ?: "Imported note.md")
+        dao.insert(Note(noteId = noteId, path = path, content = content, mtime = mtime))
+        return path
+    }
 
     suspend fun renameIfFree(noteId: String, newPath: String, mtime: Long): Boolean =
         pathMutex.withLock {

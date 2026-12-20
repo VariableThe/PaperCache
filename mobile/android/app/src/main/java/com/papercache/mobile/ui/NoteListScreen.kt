@@ -61,6 +61,8 @@ fun NoteListScreen(
     vm: NoteViewModel,
     snackbar: SnackbarHostState,
     onOpenTrash: () -> Unit,
+    onOpenRecovery: () -> Unit,
+    recoveryCount: Int,
     onImport: () -> Unit,
     onImportBundle: () -> Unit,
 ) {
@@ -100,6 +102,10 @@ fun NoteListScreen(
                             showMenu = false
                             onImportBundle()
                         })
+                        DropdownMenuItem(text = { Text("Recovery drafts") }, onClick = {
+                            showMenu = false
+                            onOpenRecovery()
+                        })
                         DropdownMenuItem(text = { Text("Trash") }, onClick = {
                             showMenu = false
                             onOpenTrash()
@@ -134,6 +140,11 @@ fun NoteListScreen(
                 } else null,
             )
 
+            if (recoveryCount > 0) {
+                TextButton(onClick = onOpenRecovery, modifier = Modifier.padding(horizontal = 14.dp)) {
+                    Text(if (recoveryCount == 1) "Review 1 recovery draft" else "Review $recoveryCount recovery drafts")
+                }
+            }
             Text(
                 when {
                     results.loading -> "Opening notebook…"

@@ -2,6 +2,13 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-21 (Android: durable recovery drafts)
+**Change:** Show parked conflict drafts under Recovery drafts and store them in the private Android database. Recovery makes a new note only on an explicit request.
+
+**Details/Why:** The recovery entry outlives a snackbar, an original note moving to Trash, and a database reopen. Save copy creates a note and consumes the draft in one database transaction. The receipt records only IDs after recovery, so repeated taps cannot create duplicate copies. Force-stopping before the recovery write commits remains a risk.
+
+**Files changed:** `mobile/android/`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (Sync: portable single-note bundles)
 **Change:** Add a local desktop exchange command and Android document-picker actions to preview, confirm and export one verified revision chain.
 

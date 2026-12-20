@@ -34,12 +34,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModelProvider
 import com.papercache.mobile.data.AppDatabase
 import com.papercache.mobile.data.NoteRepository
+import com.papercache.mobile.data.RoomDraftRecoveryStore
 import com.papercache.mobile.sync.BundleCodec
 import com.papercache.mobile.sync.ExchangeDecision
 import com.papercache.mobile.sync.NoteBundleRepository
 import com.papercache.mobile.ui.EditorScreen
 import com.papercache.mobile.ui.NoteListScreen
 import com.papercache.mobile.ui.NoteViewModel
+import com.papercache.mobile.ui.RecoveryDraftsScreen
 import com.papercache.mobile.ui.TrashScreen
 import com.papercache.mobile.ui.theme.PaperCacheTheme
 import com.papercache.mobile.util.NoteFiles
@@ -60,7 +62,9 @@ class MainActivity : ComponentActivity() {
         val id = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
             prefs.edit().putString("device_id", it).apply()
         }
-        val vm = ViewModelProvider(this, NoteViewModel.factory(repo, NoteBundleRepository(db, id)))[NoteViewModel::class.java]
+        val vm = ViewModelProvider(
+            this, NoteViewModel.factory(repo, NoteBundleRepository(db, id), RoomDraftRecoveryStore(db)),
+        )[NoteViewModel::class.java]
         notes = vm
         setContent { PaperCacheTheme { Notebook(vm) } }
     }
@@ -75,7 +79,10 @@ class MainActivity : ComponentActivity() {
 private fun Notebook(vm: NoteViewModel) {
     val editor by vm.editor.collectAsStateWithLifecycle()
     val bundle by vm.exchangePreview.collectAsStateWithLifecycle()
+    val recoveries by vm.recoveries.collectAsStateWithLifecycle()
+    val savingRecoveries by vm.savingRecoveries.collectAsStateWithLifecycle()
     var showTrash by rememberSaveable { mutableStateOf(false) }
+    var showRecovery by rememberSaveable { mutableStateOf(false) }
     var bundleExportNoteId by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val resolver = LocalContext.current.contentResolver
@@ -123,13 +130,20 @@ private fun Notebook(vm: NoteViewModel) {
             )
             if (result == SnackbarResult.ActionPerformed) {
                 notice.undoTrash?.let { vm.restore(it.noteId, it.epoch) }
-                notice.recoverDraft?.let(vm::openNote)
+                if (notice.recoverDraft != null) {
+                    vm.closeEditor()
+                    showTrash = false
+                    showRecovery = true
+                }
             }
         }
     }
 
-    BackHandler(enabled = editor != null || showTrash) {
-        if (editor != null) vm.closeEditor() else showTrash = false
+    BackHandler(enabled = editor != null || showTrash || showRecovery) {
+        if (editor != null) vm.closeEditor() else {
+            showTrash = false
+            showRecovery = false
+        }
     }
 
     val open = editor
@@ -152,10 +166,18 @@ private fun Notebook(vm: NoteViewModel) {
             )
         }
         showTrash -> TrashScreen(vm, snackbar, onBack = { showTrash = false })
+        showRecovery -> RecoveryDraftsScreen(
+            recoveries, savingRecoveries, snackbar,
+            onBack = { showRecovery = false },
+            onRetry = vm::reloadNotes,
+            onSaveCopy = vm::saveRecoveryCopy,
+        )
         else -> NoteListScreen(
             vm = vm,
             snackbar = snackbar,
             onOpenTrash = { showTrash = true },
+            onOpenRecovery = { showRecovery = true },
+            recoveryCount = recoveries.drafts.size,
             onImport = { importer.launch(arrayOf("text/markdown", "text/plain", "application/octet-stream")) },
             onImportBundle = { bundleImporter.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
         )

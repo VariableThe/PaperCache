@@ -37,8 +37,9 @@ When a previously exchanged note is deleted, the local revision metadata is reta
 - No automatic sync, Google Drive/Nextcloud login, account connection, or network permission. Markdown copies and note bundles are manual; neither connects to a service.
 - Simple preview only: headings, lists, quotes, code blocks, rules, and checkboxes. Linked assets, nested formatting and attachments are not resolved.
 - Desktop-only arithmetic and variables, inline AI, graph, command templates, reminders/timers, media, native shortcuts and share-sheet integration are not ported yet.
-- Saves and Trash actions use the note version shown in the editor or list. If a second window or bundle changes that version, PaperCache keeps the newer note and holds your unsaved text in this editor session. Choose **Save draft as copy** to keep it as a separate note before closing the app.
-- Saves happen locally with an on-navigation/background flush. Wait for **Saved on this device** before force-stopping the app. Pending edits cannot survive an immediate process kill.
+- Saves and Trash actions use the note version shown in the editor or list. If another window or bundle changes that version, PaperCache keeps the newer note and parks your unsaved text. A parked draft is read-only; choose **Save draft as copy** to continue editing it as a separate note.
+- **Recovery drafts** in the notebook menu is still available after a notification expires, the original note goes to Trash, or the app restarts. A draft is durable once PaperCache reports it saved in Recovery drafts. If recovery storage fails, leave the app open and use **Save draft as copy** before closing.
+- Normal saves happen on-device, including an on-navigation/background flush. An immediate force-stop can still interrupt a normal pending edit or a recovery write. Uninstalling clears local notes and recovery drafts, so export anything you need first.
 
 ## Build from source
 

@@ -148,12 +148,12 @@ internal fun EditorScreen(
             HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
             val page = Modifier.weight(1f).fillMaxWidth()
             if (preview) {
-                PreviewPage(note.content, !note.busy, page, onToggle = vm::togglePreviewTask)
+                PreviewPage(note.content, !note.busy && note.save != SaveState.CONFLICT, page, onToggle = vm::togglePreviewTask)
             } else {
                 OutlinedTextField(
                     value = note.content,
                     onValueChange = vm::onEditorChange,
-                    readOnly = note.busy,
+                    readOnly = note.busy || note.save == SaveState.CONFLICT,
                     modifier = page.padding(horizontal = 5.dp).semantics { contentDescription = "Markdown editor" },
                     placeholder = { Text("Start writing…") },
                     textStyle = MaterialTheme.typography.bodyLarge,

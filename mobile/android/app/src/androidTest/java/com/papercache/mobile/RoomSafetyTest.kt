@@ -59,7 +59,7 @@ class RoomSafetyTest {
                 db.version = 1
             }
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3).build()
+                .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4).build()
             try {
                 runBlocking {
                     val note = requireNotNull(migrated.noteDao().get("old-id"))
