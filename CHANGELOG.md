@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Renaming a note to the name of another existing note no longer overwrites that note. The rename is refused and an error explains why.
+
 ## [v0.6.1] - 2026-12-07
 
 ### Added

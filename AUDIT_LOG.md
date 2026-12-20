@@ -2,6 +2,15 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-20 (Rename no longer overwrites another note)
+**Change:** `rename_note` refuses a destination that is a different existing file, and the title bar shows rename errors as a toast.
+
+**Details/Why:** `fs::rename` replaces an existing destination on macOS, Linux and Windows, so renaming a note to another note's name silently destroyed that note's content. An existing destination is still accepted when it canonicalizes to the same path as the source, which covers a case-only rename on macOS and Windows. On Linux, `canonicalize` keeps the requested case, so a case-only rename in a case-insensitive directory is refused. Rust unit tests use temporary directories, and a component test covers the toast.
+
+**Files changed:** `src-tauri/src/commands/fs.rs`, `src/components/NoteTitleBar.tsx`, `src/components/NoteTitleBar.test.tsx`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+---
+
 ## 2026-12-07 (v0.6.1 release)
 **Change:** Align the desktop package, Tauri, Cargo, and lockfile versions for the reviewed typography, note search, reminder, and secure-storage fixes. Publish only through the signed release workflow after platform CI passes.
 

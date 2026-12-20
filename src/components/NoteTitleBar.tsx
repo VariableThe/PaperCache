@@ -53,6 +53,7 @@ export function NoteTitleBar() {
       } catch (e) {
         // eslint-disable-next-line no-console
         console.error('Failed to rename note', e)
+        useAppStore.getState().addToast({ message: `Could not rename note: ${e}`, type: 'error' })
       }
     }
   }

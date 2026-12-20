@@ -155,13 +155,28 @@ pub fn delete_note(id: String) -> Result<bool, String> {
 pub fn rename_note(old_id: String, new_id: String) -> Result<bool, String> {
     let old_path = get_safe_path(&old_id)?;
     let new_path = get_safe_path(&new_id)?;
-    fs::rename(&old_path, &new_path).map_err(|e| e.to_string())?;
+    rename_without_replacing(&old_path, &new_path)?;
 
     if let Ok(base) = get_papercache_dir() {
         clean_empty_parents(&old_path, &base);
     }
 
     Ok(true)
+}
+
+/// `fs::rename` silently replaces an existing destination, which would destroy another
+/// note. An existing destination is only accepted when it canonicalizes to the same path
+/// as the source. On macOS and Windows that covers a case-only rename on a case-insensitive
+/// filesystem, because `canonicalize` returns the on-disk case. On Linux it keeps the
+/// requested case, so a case-only rename in a case-insensitive directory is refused.
+fn rename_without_replacing(old_path: &Path, new_path: &Path) -> Result<(), String> {
+    // Both paths canonicalize only when both files exist.
+    if let (Ok(old), Ok(new)) = (old_path.canonicalize(), new_path.canonicalize()) {
+        if old != new {
+            return Err("A note with that name already exists".to_string());
+        }
+    }
+    fs::rename(old_path, new_path).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -615,4 +630,67 @@ pub async fn read_asset(path: String) -> Result<String, String> {
 
     let encoded = BASE64.encode(&bytes);
     Ok(format!("data:{};base64,{}", mime, encoded))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A directory under the system temp dir, removed when dropped.
+    struct ScratchDir(PathBuf);
+
+    impl ScratchDir {
+        fn new(name: &str) -> Self {
+            let unique = format!("papercache-test-{}-{}", name, std::process::id());
+            let dir = std::env::temp_dir().join(unique);
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            ScratchDir(dir)
+        }
+
+        fn note(&self, name: &str, content: &str) -> PathBuf {
+            let path = self.0.join(name);
+            fs::write(&path, content).unwrap();
+            path
+        }
+    }
+
+    impl Drop for ScratchDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn rename_refuses_to_replace_another_note() {
+        let dir = ScratchDir::new("rename-collision");
+        let ideas = dir.note("ideas.md", "ideas");
+        let todo = dir.note("todo.md", "todo");
+
+        assert!(rename_without_replacing(&ideas, &todo).is_err());
+        assert_eq!(fs::read_to_string(&ideas).unwrap(), "ideas");
+        assert_eq!(fs::read_to_string(&todo).unwrap(), "todo");
+    }
+
+    #[test]
+    fn rename_moves_a_note_to_a_free_name() {
+        let dir = ScratchDir::new("rename-free");
+        let ideas = dir.note("ideas.md", "ideas");
+        let plans = dir.0.join("plans.md");
+
+        rename_without_replacing(&ideas, &plans).unwrap();
+        assert!(!ideas.exists());
+        assert_eq!(fs::read_to_string(&plans).unwrap(), "ideas");
+    }
+
+    #[test]
+    fn rename_allows_a_case_only_change() {
+        // On case-insensitive filesystems the new name already exists as the same file.
+        let dir = ScratchDir::new("rename-case");
+        let lower = dir.note("todo.md", "todo");
+        let upper = dir.0.join("Todo.md");
+
+        rename_without_replacing(&lower, &upper).unwrap();
+        assert_eq!(fs::read_to_string(&upper).unwrap(), "todo");
+    }
 }
