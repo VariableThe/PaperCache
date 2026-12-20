@@ -2,6 +2,13 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-21 (Android: offline notebook preview)
+**Change:** Reused the Android portion of #95/#96 on current main. Added an installable debug preview, native light/dark UI, Markdown preview with task toggles and explicit document import/export.
+
+**Details/Why:** Keep the minimal layout without using a synced database. Restoring a note can't revive a stale pending save; permanent deletion requires confirmation and applies only to Trash. A Room migration adds an epoch without replacing existing data. Hosted CI exercises the real app, unit tests, APK signature and the database on a synthetic emulator. Android is not deployed and doesn't connect to a provider.
+
+**Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `README.md`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-20 (MCP: optional read-only Markdown access)
 **Change:** Isolated the MCP work from #95 as a standalone stdio package. Require an explicit local vault and expose only bounded list, search and read operations. Added temporary-vault and compiled-client tests to CI.
 

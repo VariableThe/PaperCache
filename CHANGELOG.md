@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Optional Android preview with a local notebook, paper themes, Markdown preview and manual Markdown import/export.
 - Optional [read-only MCP server](mcp/README.md) for listing, searching and reading Markdown notes in an explicitly selected local folder.
 
 ### Fixed

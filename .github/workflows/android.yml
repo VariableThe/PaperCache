@@ -1,0 +1,70 @@
+name: Android preview
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'mobile/android/**'
+      - '.github/workflows/android.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/android/**'
+      - '.github/workflows/android.yml'
+permissions:
+  contents: read
+concurrency:
+  group: android-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android tests and preview APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: mobile/android
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - name: Verify the Gradle wrapper
+        run: |
+          echo '498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+      - name: Build and test
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+      - name: Prepare verified preview
+        run: |
+          mkdir -p "$RUNNER_TEMP/papercache-preview"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/papercache-preview/papercache-android-preview.apk"
+          cd "$RUNNER_TEMP/papercache-preview"
+          sha256sum papercache-android-preview.apk > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: papercache-android-preview
+          path: ${{ runner.temp }}/papercache-preview/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Exercise the app and Room on Android 35
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          sdkmanager --install "emulator" "system-images;android-35;google_apis;x86_64"
+          if [ ! -w /dev/kvm ]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          echo no | avdmanager create avd --force -n paper_test -k "system-images;android-35;google_apis;x86_64"
+          avd_log="$RUNNER_TEMP/papercache-avd.log"
+          export ANDROID_SERIAL=emulator-5554
+          "$ANDROID_HOME/emulator/emulator" -avd paper_test -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect >"$avd_log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          if ! timeout 240 bash -c 'adb wait-for-device; while [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" != "1" ]; do sleep 2; done'; then
+            tail -50 "$avd_log"
+            exit 1
+          fi
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest
