@@ -20,6 +20,9 @@ This log tracks all significant changes, updates, and versions in the PaperCache
 
 ---
 
+## 2026-12-20 (Typecheck script checks the TypeScript projects)
+**Change:** `npm run typecheck` now runs `tsc -b`. The root `tsconfig.json` only references `tsconfig.app.json` and `tsconfig.node.json`, and `tsc --noEmit` does not follow references, so the script checked no files and passed even with type errors. The CI typecheck step and the pre-PR check now cover `src/` and `vite.config.ts`, as `npm run build` already did. No app code changes.
+
 ## 2026-12-07 (v0.6.1 release)
 **Change:** Align the desktop package, Tauri, Cargo, and lockfile versions for the reviewed typography, note search, reminder, and secure-storage fixes. Publish only through the signed release workflow after platform CI passes.
 
