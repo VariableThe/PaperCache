@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Edits typed right before switching or renaming a note are saved. A note deleted before its pending save is not restored by autosave.
 - Renaming a note to the name of another existing note no longer overwrites that note. The rename is refused and an error explains why.
 
 ## [v0.6.1] - 2026-12-07

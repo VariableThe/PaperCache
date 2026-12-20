@@ -2,6 +2,15 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-20 (Desktop: autosave follows the edited note)
+**Change:** Flush the pending debounced save when switching notes. Before renaming, wait for any active write and save the latest content; edits made during the rename follow the new filename.
+
+**Details/Why:** Switching notes used to drop recent edits. A rename also changes the note ID, so discarding the old-ID save without writing before the move leaves stale contents on disk. Serializing writes and the move prevents that loss and prevents a delayed write from restoring the old name. A note removed from the store before its pending save no longer gets written back.
+
+**Files changed:** `src/components/Editor.tsx`, `src/components/Editor.test.tsx`, `src/components/NoteTitleBar.tsx`, `src/lib/noteAutosave.ts`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+---
+
 ## 2026-12-20 (Rename no longer overwrites another note)
 **Change:** `rename_note` refuses a destination that is a different existing file, and the title bar shows rename errors as a toast.
 
