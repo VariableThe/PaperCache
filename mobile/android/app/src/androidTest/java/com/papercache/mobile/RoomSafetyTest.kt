@@ -46,12 +46,14 @@ class RoomSafetyTest {
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
                 .addMigrations(AppDatabase.MIGRATION_1_2).build()
             try {
-                    runBlocking {
-                        val note = requireNotNull(migrated.noteDao().get("old-id"))
-                        assertEquals("original", note.content)
-                        assertEquals(0L, note.writeEpoch)
-                    }
+                runBlocking {
+                    val note = requireNotNull(migrated.noteDao().get("old-id"))
+                    assertEquals("original", note.content)
+                    assertEquals(0L, note.writeEpoch)
                 }
+            } finally {
+                migrated.close()
+            }
         } finally {
             context.deleteDatabase(name)
         }
