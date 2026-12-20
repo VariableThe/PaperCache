@@ -52,6 +52,7 @@ jobs:
       - name: Exercise the app and Room on Android 35
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager --install "emulator" "system-images;android-35;google_apis;x86_64"
           if [ ! -w /dev/kvm ]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
           echo no | avdmanager create avd --force -n paper_test -k "system-images;android-35;google_apis;x86_64"
