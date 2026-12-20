@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Optional Android preview with a local notebook, paper themes, Markdown preview and manual Markdown import/export.
+- Android uses the desktop PaperCache logo and supports swiping the note title to change modes or a notebook row to reveal actions. Moving a note to Trash still requires a tap.
+- Read-only [sync preflight](sync/README.md) for validating and comparing experimental version 1 snapshots before attempting any provider setup.
+- Opt-in [single-note bundles](sync/NOTE-EXCHANGE.md) let Android and the desktop CLI exchange verified Markdown revisions manually; conflicting or stale updates do not overwrite notes.
+
 ## [v0.6.2] - 2026-12-21
 
 ### Added

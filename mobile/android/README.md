@@ -1,0 +1,58 @@
+# PaperCache Android Preview
+
+The offline notebook is derived from the Android portion of [#95](https://github.com/VariableThe/PaperCache/pull/95) and its [data-safety follow-up](https://github.com/VariableThe/PaperCache/pull/96). Desktop logic, the MCP server, and the proposed live sync adapters are not bundled here.
+
+## Try it
+
+The **Android preview** GitHub Actions run produces `papercache-android-preview`, a ZIP containing a debug-signed APK and its checksum. The APK needs Android 7.0 or newer. The preview installs as `com.papercache.mobile.preview` beside an existing app, not over it. Each hosted build uses a temporary debug signing key, so Android may refuse to update a previous CI preview. Export your notes before uninstalling any build or clearing its data. Use test notes only.
+
+1. Add a note. Edit it, leave the editor, and reopen it.
+2. Try **Preview** with `# Heading`, `- [ ] Task`, `/check Task` or a fenced code block. Tap a checkbox, then check the original text in **Edit**.
+3. Move a note to **Trash**, then undo or restore. The last editor draft stays with the trashed note.
+4. In **Notebook actions → Import Markdown**, choose a UTF-8 `.md` document (up to 512 KiB). A same-name note is imported as a new copy, never overwritten. From **Note actions → Export Markdown**, save the current text using Android's file picker. A desktop PaperCache note can be transferred this way without exposing an entire vault.
+5. Switch Android's system theme between light and dark to try both paper palettes.
+
+## Gestures
+
+- Swipe left across a note's **title** to Preview and right to return to Edit. The editor and preview body still support scrolling and text selection.
+- Swipe left across a **notebook row** to reveal actions, and right to close them. A swipe never moves a note to Trash.
+- Use **Preview**, **Edit** and a row's **More actions** button if you prefer tapping or use TalkBack or a keyboard. Directions mirror in right-to-left layouts; Android still handles back gestures at the edges.
+
+## Manual note exchange
+
+From **Note actions → Export note bundle**, save a verified bundle for one
+fully saved note. On a second phone, choose **Notebook actions → Preview note
+bundle**. Inspect the note path and revision, then explicitly apply it. To
+exchange with a desktop, see the [desktop bundle commands](../../sync/NOTE-EXCHANGE.md).
+
+A second bundle updates the note only if the history follows your established
+checkpoint and the local text is unchanged. If the client sees divergence, a
+path collision, a renamed note, a missing checkpoint, or a trashed note, it
+keeps the local version and reports that review is needed. Bundles are plaintext
+and must be handled like the notes themselves. Nothing runs in the background.
+When a previously exchanged note is deleted, the local revision metadata is retained so a stale bundle cannot revive it; the note body itself is removed on permanent deletion.
+
+## What is not in the preview
+
+- No automatic sync, Google Drive/Nextcloud login, account connection, or network permission. Markdown copies and note bundles are manual; neither connects to a service.
+- Simple preview only: headings, lists, quotes, code blocks, rules, and checkboxes. Linked assets, nested formatting and attachments are not resolved.
+- Desktop-only arithmetic and variables, inline AI, graph, command templates, reminders/timers, media, native shortcuts and share-sheet integration are not ported yet.
+- Saves and Trash actions use the note version shown in the editor or list. If a second window or bundle changes that version, PaperCache keeps the newer note and holds your unsaved text in this editor session. Choose **Save draft as copy** to keep it as a separate note before closing the app.
+- Saves happen locally with an on-navigation/background flush. Wait for **Saved on this device** before force-stopping the app. Pending edits cannot survive an immediate process kill.
+
+## Build from source
+
+Use JDK 17 with Android SDK platform 35 and build tools 35.0.0 installed:
+
+```sh
+cd mobile/android
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+# Optional, with an Android emulator running:
+./gradlew :app:connectedDebugAndroidTest
+```
+
+CI verifies the Gradle wrapper, tests the compiled app against an Android 35 emulator with synthetic notes, and checks the APK signature. No release keys or user data are used. The desktop install and release workflow are unchanged.
+
+The launcher and notebook use the same PaperCache artwork as the desktop app. If the desktop artwork changes, update the exact Android copy in `app/src/main/res/drawable-nodpi/papercache_desktop_logo.png` from `src-tauri/icons/128x128@2x.png`; CI checks that those files match.
+
+The bundled JetBrains Mono typeface is distributed under the [SIL Open Font License](JetBrainsMono-OFL.txt).

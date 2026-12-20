@@ -2,6 +2,34 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-21 (Sync: portable single-note bundles)
+**Change:** Add a local desktop exchange command and Android document-picker actions to preview, confirm and export one verified revision chain.
+
+**Details/Why:** Exercise a shared wire format without connecting a vault or provider. Android binds the note and its revision checkpoint in one Room transaction. Dirty edits, unrelated paths, divergent histories and stale imports never replace local content. Android editors bind drafts to the body and epoch they observed; if another editor or exchange wins, stale drafts are held for recovery as separate notes. Older Trash confirmations cannot affect a newer Trash entry. The desktop command writes only a new copy at the selected path. No service, runtime connections, deletes, renames or desktop release edits.
+
+**Files changed:** `sync/`, `mobile/android/`, `.github/workflows/{android,sync-preview}.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (Sync: read-only snapshot preflight)
+**Change:** Added a version 1 protocol preview and its wire fixtures from #95. The new CLI replays records, checks the portable note bytes and reports conflicts, incomplete histories and unrelated vault IDs without writes.
+
+**Details/Why:** A missing file, mismatched index, or failed provider must not become an overwrite or deletion. The CLI tests both metadata and actual content against synthetic folder copies. Live synchronization and provider setup are explicitly out of scope.
+
+**Files changed:** `sync/`, `docs/sync-protocol.md`, `.github/workflows/sync-preview.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (Android: shared branding and swipe controls)
+**Change:** Use the original desktop mark in the notebook and Android launcher. Swiping the editor title changes mode; swiping a notebook row reveals or hides its actions.
+
+**Details/Why:** Keep the Android preview recognizable and easy to use one-handed. Gestures are scoped to the title or rows, mirror in right-to-left layouts, and never trash notes. Standard tappable controls remain enabled. Device tests use real touches and check both adaptive icon routes.
+
+**Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (Android: offline notebook preview)
+**Change:** Reused the Android portion of #95/#96 on current main. Added an installable debug preview, native light/dark UI, Markdown preview with task toggles and explicit document import/export.
+
+**Details/Why:** Keep the minimal layout without using a synced database. Restoring a note can't revive a stale pending save; permanent deletion requires confirmation and applies only to Trash. A Room migration adds an epoch without replacing existing data. Hosted CI exercises the real app, unit tests, APK signature and the database on a synthetic emulator. Android is not deployed and doesn't connect to a provider.
+
+**Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `README.md`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (v0.6.2 desktop release)
 **Change:** Align all desktop version declarations and lockfiles, and record the reviewed note-preservation fixes in the release notes. Keep desktop release verification intact and move the Homebrew cask change to a separate pull request.
 
