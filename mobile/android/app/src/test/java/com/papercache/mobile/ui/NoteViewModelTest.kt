@@ -6,8 +6,11 @@ import com.papercache.mobile.data.Note
 import com.papercache.mobile.data.NoteRepository
 import com.papercache.mobile.data.RecoveredCopy
 import com.papercache.mobile.data.RecoveryDraft
+import com.papercache.mobile.data.stamp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -154,6 +157,28 @@ class NoteViewModelTest {
         val paths = dao.snapshot().filter { !it.deleted }.map { it.path }
         assertEquals(2, paths.size)
         assertEquals(2, paths.toSet().size)
+    }
+
+    @Test
+    fun onlySuccessfulUndoRevealsTheRestoredRowOnce() = runTest(mainDispatcher) {
+        val note = seedNote("a", "a.md")
+        val vm = NoteViewModel(repo)
+        val revealed = mutableListOf<TrashReceipt>()
+        backgroundScope.launch { vm.restoredByUndo.collect { revealed += it } }
+        runCurrent()
+        vm.moveToTrash("a", note.stamp)
+        runCurrent()
+        vm.restore("a", 0, fromUndo = true) // stale receipt
+        runCurrent()
+        vm.restore("a", 1) // ordinary Trash screen
+        runCurrent()
+        assertTrue(revealed.isEmpty())
+        vm.moveToTrash("a", checkNotNull(dao.get("a")).stamp)
+        runCurrent()
+        vm.restore("a", 3, fromUndo = true)
+        runCurrent()
+        assertEquals(listOf(TrashReceipt("a", 3)), revealed)
+        assertTrue(vm.restoredByUndo.replayCache.isEmpty())
     }
 
     @Test

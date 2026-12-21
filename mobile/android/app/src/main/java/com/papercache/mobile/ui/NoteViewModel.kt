@@ -22,8 +22,10 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -104,6 +106,10 @@ class NoteViewModel internal constructor(
 
     private val _editor = MutableStateFlow<EditorState?>(null)
     internal val editor = _editor.asStateFlow()
+    // No replay: opening the notebook later must not repeat an old scroll.
+    private val _restoredByUndo = MutableSharedFlow<TrashReceipt>(extraBufferCapacity = 1)
+    internal val restoredByUndo = _restoredByUndo.asSharedFlow()
+
     private val _notices = Channel<Notice>(Channel.BUFFERED)
     internal val notices = _notices.receiveAsFlow()
     private var openRequest = 0L
@@ -287,11 +293,14 @@ class NoteViewModel internal constructor(
         }
     }
 
-    fun restore(noteId: String, expectedEpoch: Long) {
+    fun restore(noteId: String, expectedEpoch: Long, fromUndo: Boolean = false) {
+        val originalQuery = searchQuery.value
         viewModelScope.launch {
             reportErrors("Could not restore note.") {
                 if (!repo.restore(noteId, System.currentTimeMillis(), expectedEpoch)) {
                     notify("The Trash entry changed or its name is now in use.")
+                } else if (fromUndo && searchQuery.value == originalQuery) {
+                    _restoredByUndo.emit(TrashReceipt(noteId, expectedEpoch))
                 }
             }
         }

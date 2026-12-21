@@ -129,7 +129,7 @@ private fun Notebook(vm: NoteViewModel) {
                 withDismissAction = hasAction,
             )
             if (result == SnackbarResult.ActionPerformed) {
-                notice.undoTrash?.let { vm.restore(it.noteId, it.epoch) }
+                notice.undoTrash?.let { vm.restore(it.noteId, it.epoch, fromUndo = true) }
                 if (notice.recoverDraft != null) {
                     vm.closeEditor()
                     showTrash = false

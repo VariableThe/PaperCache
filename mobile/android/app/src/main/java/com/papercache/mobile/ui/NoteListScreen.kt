@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -42,11 +43,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -59,6 +62,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.papercache.mobile.R
 import com.papercache.mobile.data.Note
 import com.papercache.mobile.data.stamp
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,6 +79,27 @@ fun NoteListScreen(
 ) {
     val query by vm.searchQuery.collectAsStateWithLifecycle()
     val results by vm.searchResults.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+    // Keyed lists anchor to their first visible row. Undo can otherwise put
+    // the restored note just above the viewport, looking like a failed save.
+    LaunchedEffect(vm, query) {
+        vm.restoredByUndo.collectLatest { receipt ->
+            // A filter or another write can hide the row before Room emits it.
+            val index = withTimeoutOrNull(3_000) {
+                snapshotFlow {
+                    results.notes.indexOfFirst {
+                        it.noteId == receipt.noteId && it.writeEpoch == receipt.epoch + 1
+                    }
+                }.first { it >= 0 }
+            } ?: return@collectLatest
+            val viewport = listState.layoutInfo
+            val visible = viewport.visibleItemsInfo.any {
+                it.key == receipt.noteId && it.offset >= viewport.viewportStartOffset &&
+                    it.offset + it.size <= viewport.viewportEndOffset
+            }
+            if (!visible && !listState.isScrollInProgress) listState.scrollToItem(index)
+        }
+    }
     var showMenu by remember { mutableStateOf(false) }
     var showGestures by rememberSaveable { mutableStateOf(false) }
     var openActionsId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -174,7 +201,11 @@ fun NoteListScreen(
                     if (query.isBlank()) NotebookMessage("A blank notebook.", "Write a note", vm::createNote)
                     else NotebookMessage("No matching notes.", "Clear search") { vm.setSearchQuery("") }
                 }
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding = PaddingValues(bottom = 88.dp),
+                ) {
                     items(results.notes, key = Note::noteId) { note ->
                         NoteRow(
                             note,
