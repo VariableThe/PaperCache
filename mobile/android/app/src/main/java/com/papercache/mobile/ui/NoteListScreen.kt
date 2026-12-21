@@ -90,7 +90,11 @@ fun NoteListScreen(
     onImportBundle: () -> Unit,
 ) {
     val query by vm.searchQuery.collectAsStateWithLifecycle()
-    val isolatedPreview = LocalContext.current.packageName == "com.papercache.mobile.sidemenu.preview"
+    val previewBanner = when (LocalContext.current.packageName) {
+        "com.papercache.mobile.sidemenu.inputpreview" -> "INPUT PREVIEW · 03"
+        "com.papercache.mobile.sidemenu.preview" -> "SIDE MENU PREVIEW"
+        else -> null
+    }
     val results by vm.searchResults.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     // Keyed lists anchor to their first visible row. Undo can otherwise put
@@ -151,69 +155,72 @@ fun NoteListScreen(
         showButtons = showSideMenu,
         onDismissButtons = { showSideMenu = false },
         gestureEnabled = !showMenu && !showGestures,
-    ) {
+    ) { sideControls ->
         Scaffold(
             modifier = Modifier.imePadding(),
             topBar = {
-                TopAppBar(
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Image(
-                                painterResource(R.drawable.papercache_desktop_logo),
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp),
-                            )
-                            Column {
-                                Text("PaperCache", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (isolatedPreview) {
-                                    Text("SIDE MENU PREVIEW", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                Column {
+                    TopAppBar(
+                        title = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Image(
+                                    painterResource(R.drawable.papercache_desktop_logo),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                                Column {
+                                    Text("PaperCache", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (previewBanner != null) {
+                                        Text(previewBanner, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    }
                                 }
                             }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                    navigationIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(onClick = leavingSearch) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back from search")
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                        navigationIcon = {
+                            if (query.isNotEmpty()) {
+                                IconButton(onClick = leavingSearch) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back from search")
+                                }
                             }
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = { showMenu = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "Notebook actions")
-                        }
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            DropdownMenuItem(text = { Text("Import Markdown") }, onClick = {
-                                showMenu = false
-                                onImport()
-                            })
-                            DropdownMenuItem(text = { Text("Preview note bundle") }, onClick = {
-                                showMenu = false
-                                onImportBundle()
-                            })
-                            DropdownMenuItem(text = { Text("Recovery drafts") }, onClick = {
-                                showMenu = false
-                                onOpenRecovery()
-                            })
-                            DropdownMenuItem(text = { Text("Trash") }, onClick = {
-                                showMenu = false
-                                onOpenTrash()
-                            })
-                            DropdownMenuItem(text = { Text("Side menu") }, onClick = {
-                                showMenu = false
-                                showSideMenu = true
-                            })
-                            DropdownMenuItem(text = { Text("Gestures") }, onClick = {
-                                showMenu = false
-                                showGestures = true
-                            })
-                        }
-                    },
-                )
+                        },
+                        actions = {
+                            IconButton(onClick = { showMenu = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "Notebook actions")
+                            }
+                            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                                DropdownMenuItem(text = { Text("Import Markdown") }, onClick = {
+                                    showMenu = false
+                                    onImport()
+                                })
+                                DropdownMenuItem(text = { Text("Preview note bundle") }, onClick = {
+                                    showMenu = false
+                                    onImportBundle()
+                                })
+                                DropdownMenuItem(text = { Text("Recovery drafts") }, onClick = {
+                                    showMenu = false
+                                    onOpenRecovery()
+                                })
+                                DropdownMenuItem(text = { Text("Trash") }, onClick = {
+                                    showMenu = false
+                                    onOpenTrash()
+                                })
+                                DropdownMenuItem(text = { Text("Side menu") }, onClick = {
+                                    showMenu = false
+                                    showSideMenu = true
+                                })
+                                DropdownMenuItem(text = { Text("Gestures") }, onClick = {
+                                    showMenu = false
+                                    showGestures = true
+                                })
+                            }
+                        },
+                    )
+                    sideControls()
+                }
             },
             floatingActionButton = {
                 FloatingActionButton(
@@ -313,7 +320,7 @@ fun NoteListScreen(
                 ) {
                     Text("Swipe a note $back to read it, or tap to edit. Swipe $forward for actions and $back to close them.")
                     Text("On a page or title, swipe $forward for Preview. Swipe $back to edit, then again for the notebook.")
-                    Text("Pull inward from a purple side grip. Keep your finger down, slide up or down, then lift to choose. Return to the edge to cancel.")
+                    Text("Start on either purple arrow under the toolbar and pull inward. Keep your finger down, slide up or down, then lift to choose. Return toward the arrow to cancel. Tap an arrow for buttons.")
                     Text("Back closes the keyboard first. When searching with the keyboard down, Back clears the search.")
                     Text("For buttons, choose Side menu in the toolbar. Trash and Recovery share this menu; it cannot change or remove a note.")
                     Text("Use the title while selecting text or composing a word.")

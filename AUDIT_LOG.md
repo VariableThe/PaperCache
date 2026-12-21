@@ -2,6 +2,13 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-21 (Android: make the side-menu handles actual controls)
+**Change:** Replace the decorative side grips and root-wide gesture detector with two inset, 48dp handle buttons in their own toolbar strip. Tapping an arrow opens the button menu; a pull, scrub and release stays one continuous interaction.
+
+**Details/Why:** A phone showed both indicators but did not start a swipe. The previous tests injected into the Compose View directly and the permitted start and angle were narrower than the affordance suggested. The actual touch targets now own their local stroke, allow a slow or mildly diagonal start, and stay mounted while the same pointer scrubs. The untouched outer region belongs to Android Back. The application adds no runtime logging, gesture exclusions, or note mutations. The opt-in Input Preview is intentionally a separate install with a distinct launcher and header. CI checks coexistence with two separately signed prior-identity fixtures and verifies their synthetic data stays private and intact.
+
+**Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (Android: discoverable controls throughout the preview)
 **Change:** Show the bilateral pull grips, reuse the safe side menu in Trash and Recovery, and make search clear its local filter after the keyboard closes.
 

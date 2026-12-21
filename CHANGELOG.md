@@ -8,8 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- A separately installable Android Side Menu Preview starts with an independent empty notebook. It does not overwrite or migrate the earlier preview.
-- Android preview: pull inward from a visible grip on either side and keep holding to scrub a haptic side menu. Notebook, editor, Search, Trash and Recovery share the same non-destructive controls and tap fallback.
+- A separately installable Android Input Preview starts with an independent empty notebook and leaves both earlier previews untouched.
+- Android preview: tap either purple arrow for the side menu, or pull inward from it and keep holding to scrub the menu. Notebook, editor, Search, Trash and Recovery share the same non-destructive controls.
 - Optional Android preview with a local notebook, paper themes, Markdown preview and manual Markdown import/export.
 - Android uses the desktop logo. Swipe across the page to preview Markdown, return to editing or leave a note. Swipe a row to read or reveal actions. Trash and Recovery drafts support swipe-back. Moving a note to Trash still requires a tap. Undo brings the restored note back into view.
 - Android keeps confirmed conflict drafts in a local Recovery drafts screen. Save as copy preserves the existing note and cannot create duplicate recovery copies.

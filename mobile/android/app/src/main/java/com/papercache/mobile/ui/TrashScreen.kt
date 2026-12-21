@@ -59,19 +59,22 @@ internal fun TrashScreen(
         showButtons = showSideMenu && dialogItem == null,
         onDismissButtons = { showSideMenu = false },
         gestureEnabled = dialogItem == null,
-    ) {
+    ) { sideControls ->
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = { Text("Trash") },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                    actions = { SideMenuToolbarButton(dialogItem == null) { showSideMenu = true } },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to notes")
-                        }
-                    },
-                )
+                Column {
+                    TopAppBar(
+                        title = { Text("Trash") },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                        actions = { SideMenuToolbarButton(dialogItem == null) { showSideMenu = true } },
+                        navigationIcon = {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to notes")
+                            }
+                        },
+                    )
+                    sideControls()
+                }
             },
             snackbarHost = { SnackbarHost(snackbar) },
         ) { padding ->

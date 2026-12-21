@@ -12,16 +12,16 @@ The **Android preview** GitHub Actions run produces `papercache-android-preview`
 4. In **Notebook actions → Import Markdown**, choose a UTF-8 `.md` document (up to 512 KiB). A same-name note is imported as a new copy, never overwritten. From **Note actions → Export Markdown**, save the current text using Android's file picker. A desktop PaperCache note can be transferred this way without exposing an entire vault.
 5. Switch Android's system theme between light and dark to try both paper palettes.
 
-### Side-by-side Side Menu test build
+### Side-by-side Input Preview
 
-Install the separate **PaperCache Side Menu Preview** APK without uninstalling or updating the old preview. It uses `com.papercache.mobile.sidemenu.preview`, displays **SIDE MENU PREVIEW** in the notebook, and starts with its own empty notebook. It does not read or migrate notes from another app. Use synthetic notes when testing it.
+Install **PaperCache Input Preview** without uninstalling either earlier preview. It uses `com.papercache.mobile.sidemenu.inputpreview`, displays **INPUT PREVIEW · 03** in the notebook, and starts with its own empty notebook. It does not read, overwrite, or migrate notes from another app. Use synthetic notes when testing it. The temporary CI signer is not a stable update channel.
 
-The regular debug and release IDs are unchanged. Build the opt-in APK with `./gradlew -PpapercacheSideMenuPreview=true :app:assembleDebug` from this directory.
+Build the opt-in APK with `./gradlew -PpapercacheInputPreview=true :app:assembleDebug` from this directory. The regular debug, earlier Side Menu Preview and release IDs are unchanged.
 
 ## Gestures
 
-- **Side menu:** Start on a purple grip just inside either side of the notebook, note page, Trash or Recovery drafts. Pull inward and keep holding. Slide up or down to highlight an item; lift to choose it. A changed highlight requests a haptic tick. **Cancel** starts selected; retreat toward the grip to cancel without leaving the screen.
-- The very edge stays available for Android Back. Opening a keyboard or selecting editor text hides the grips. Use **Side menu** from the toolbar (in the More menu on the notebook and editor) to tap the same actions. The menu can open Trash, but it cannot move, delete, or restore a note.
+- **Side menu:** Start on either purple arrow directly under the toolbar. Pull inward and keep your finger down. Slide up or down to highlight an item; lift to choose it. A changed highlight requests a haptic tick. **Cancel** starts selected; retreat toward the arrow to cancel. Tap either arrow instead to open the button menu without choosing anything.
+- The very edge stays available for Android Back. The arrows are separate from the note area and hide while the keyboard is open, text is selected, or there is too little room to scrub. The toolbar’s **Side menu** still offers the same buttons. The menu can open Trash, but it cannot move, delete, or restore a note.
 - In search, Back first dismisses the keyboard and then clears the filter. Use the search Back button or select **Clear search** from the side menu with the keyboard down.
 
 - Swipe **right on a notebook row** to read it immediately. A tap opens the editor as before. Swipe left for actions and right to close them. You can also tap the row’s More button, then **Read**.

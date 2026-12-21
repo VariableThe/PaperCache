@@ -5,8 +5,10 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-// Only the explicitly selected debug preview uses a sibling ID.
+// Opt-in debug identities preserve the installed previews and their data.
 val isolatedSideMenuPreview = providers.gradleProperty("papercacheSideMenuPreview").map { it == "true" }.orElse(false)
+val isolatedInputPreview = providers.gradleProperty("papercacheInputPreview").map { it == "true" }.orElse(false)
+check(!(isolatedSideMenuPreview.get() && isolatedInputPreview.get())) { "Select only one debug preview identity." }
 
 android {
     namespace = "com.papercache.mobile"
@@ -23,7 +25,11 @@ android {
 
     buildTypes {
         debug {
-            if (isolatedSideMenuPreview.get()) {
+            if (isolatedInputPreview.get()) {
+                applicationIdSuffix = ".sidemenu.inputpreview"
+                versionNameSuffix = "-input-preview"
+                manifestPlaceholders["appName"] = "PaperCache Input Preview"
+            } else if (isolatedSideMenuPreview.get()) {
                 applicationIdSuffix = ".sidemenu.preview"
                 versionNameSuffix = "-side-menu-preview"
                 manifestPlaceholders["appName"] = "PaperCache Side Menu Preview"
@@ -53,6 +59,12 @@ android {
     }
 
     sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("../../sync/fixtures"))
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        if (isolatedInputPreview.get()) variant.outputs.forEach { it.versionCode.set(3) }
+    }
 }
 
 dependencies {

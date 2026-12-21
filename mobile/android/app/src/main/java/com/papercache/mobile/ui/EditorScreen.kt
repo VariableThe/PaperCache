@@ -110,53 +110,56 @@ internal fun EditorScreen(
         showButtons = showSideMenu && !note.busy,
         onDismissButtons = { showSideMenu = false },
         gestureEnabled = !note.busy && !selecting && !showMenu && !rename,
-    ) {
+    ) { sideControls ->
         Scaffold(
             modifier = Modifier.imePadding(),
             topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                    title = {
-                        SwipeSurface(
-                            modifier = Modifier.fillMaxWidth().testTag("editor-title-swipe"),
-                            forward = forward,
-                            backward = backward,
-                        ) {
-                            Text(note.path.substringAfterLast('/').removeSuffix(".md"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = vm::closeEditor, enabled = !note.busy) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to notes")
-                        }
-                    },
-                    actions = {
-                        TextButton(onClick = switchMode) { Text(if (preview) "Edit" else "Preview") }
-                        IconButton(onClick = { showMenu = true }, enabled = !note.busy) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "Note actions")
-                        }
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Side menu") },
-                                onClick = { showMenu = false; showSideMenu = true },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Rename") }, enabled = note.save != SaveState.CONFLICT,
-                                onClick = { showMenu = false; rename = true },
-                            )
-                            DropdownMenuItem(text = { Text("Export Markdown") }, onClick = { showMenu = false; onExport() })
-                            DropdownMenuItem(
-                                text = { Text("Export note bundle") },
-                                enabled = note.save == SaveState.SAVED,
-                                onClick = { showMenu = false; onExportBundle() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Move to Trash") }, enabled = note.save != SaveState.CONFLICT,
-                                onClick = { showMenu = false; vm.trashCurrent() },
-                            )
-                        }
-                    },
-                )
+                Column {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                        title = {
+                            SwipeSurface(
+                                modifier = Modifier.fillMaxWidth().testTag("editor-title-swipe"),
+                                forward = forward,
+                                backward = backward,
+                            ) {
+                                Text(note.path.substringAfterLast('/').removeSuffix(".md"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = vm::closeEditor, enabled = !note.busy) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to notes")
+                            }
+                        },
+                        actions = {
+                            TextButton(onClick = switchMode) { Text(if (preview) "Edit" else "Preview") }
+                            IconButton(onClick = { showMenu = true }, enabled = !note.busy) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "Note actions")
+                            }
+                            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Side menu") },
+                                    onClick = { showMenu = false; showSideMenu = true },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Rename") }, enabled = note.save != SaveState.CONFLICT,
+                                    onClick = { showMenu = false; rename = true },
+                                )
+                                DropdownMenuItem(text = { Text("Export Markdown") }, onClick = { showMenu = false; onExport() })
+                                DropdownMenuItem(
+                                    text = { Text("Export note bundle") },
+                                    enabled = note.save == SaveState.SAVED,
+                                    onClick = { showMenu = false; onExportBundle() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Move to Trash") }, enabled = note.save != SaveState.CONFLICT,
+                                    onClick = { showMenu = false; vm.trashCurrent() },
+                                )
+                            }
+                        },
+                    )
+                    sideControls()
+                }
             },
             snackbarHost = { SnackbarHost(snackbar) },
         ) { padding ->

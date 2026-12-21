@@ -5,6 +5,8 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeGestures
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.width
@@ -30,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -40,7 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -54,13 +59,17 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag as semanticsTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,29 +77,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal data class SideAction(val id: String, val label: String, val icon: ImageVector, val select: (() -> Unit)?)
-
-internal enum class MenuEdge {
-    LEFT, RIGHT;
-
-    fun inward(deltaX: Float): Float = if (this == LEFT) deltaX else -deltaX
-}
-
-internal fun menuEdgeAt(x: Float, width: Float, left: Float, right: Float, band: Float): MenuEdge? = when {
-    width <= left + right + band * 2 -> null
-    x >= left && x < left + band -> MenuEdge.LEFT
-    width - x >= right && width - x < right + band -> MenuEdge.RIGHT
-    else -> null
-}
-
-internal fun activeRailWidth(y: Float, centerY: Float, halfGripHeight: Float, narrow: Float, wide: Float): Float =
-    if (abs(y - centerY) <= halfGripHeight) wide else narrow
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -98,27 +88,6 @@ internal fun notebookKeyboardVisible(): Boolean =
     // A floating IME may be visible with no bottom overlap. Keep the inset
     // check as well until the keyboard finishes its exit animation.
     WindowInsets.isImeVisible || WindowInsets.ime.getBottom(LocalDensity.current) > 0
-
-internal fun canScrubFrom(y: Float, top: Float, bottom: Float, above: Int, below: Int, step: Float): Boolean =
-    y >= top + above * step && y <= bottom - below * step
-
-/** A relative detent with hysteresis so a thumb paused at a boundary does not buzz. */
-internal fun scrubbedIndex(
-    deltaY: Float,
-    aboveStep: Float,
-    belowStep: Float,
-    originIndex: Int,
-    previous: Int,
-    lastIndex: Int,
-): Int {
-    val step = if (deltaY < 0) aboveStep else belowStep
-    val position = (originIndex + deltaY / step).coerceIn(0f, lastIndex.toFloat())
-    return when {
-        position >= previous + 0.64f -> floor(position + 0.36f).toInt()
-        position <= previous - 0.64f -> ceil(position - 0.36f).toInt()
-        else -> previous
-    }.coerceIn(0, lastIndex)
-}
 
 private data class ScrubMenu(
     val edge: MenuEdge,
@@ -142,160 +111,163 @@ internal fun SideMenuToolbarButton(enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/**
- * Only intercept an inward-first drag beginning just inside the OS Back area.
- * Claim at touch slop in the Initial pass before ordinary page/row swipes can
- * claim the same stroke. Do not consume the down, taps, holds or vertical drags.
- */
+private val HandleSize = 48.dp
+
+private data class HandleSpace(
+    val top: Float,
+    val bottom: Float,
+    val panelWidth: Dp,
+    val panelLeft: Int,
+    val panelHeight: Float,
+)
+
+// Transient only. No timestamps, touch coordinates, or session events are recorded.
+private class HandleSession {
+    private var next = 0L
+    private var current: Long? = null
+    private var multiple = false
+
+    fun begin(): Long? {
+        if (current != null || multiple) return null
+        return (++next).also { current = it }
+    }
+
+    fun owns(token: Long) = current == token
+
+    fun end(token: Long): Boolean {
+        if (!owns(token)) return false
+        current = null
+        return true
+    }
+
+    fun cancel() { current = null }
+
+    fun onPointers(count: Int): Boolean {
+        if (count == 0) multiple = false
+        if (count < 2) return false
+        multiple = true
+        val canceled = current != null
+        cancel()
+        return canceled
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SideMenuHost(
     actions: List<SideAction>,
     showButtons: Boolean,
     onDismissButtons: () -> Unit,
     gestureEnabled: Boolean = true,
-    content: @Composable () -> Unit,
+    content: @Composable (sideControls: @Composable () -> Unit) -> Unit,
 ) {
     val originIndex = (actions.size + 1) / 2
     val items = actions.toMutableList().apply { add(originIndex, Cancel) }
-    val ids = items.map(SideAction::id)
-    val currentItems by rememberUpdatedState(items)
     var menu by remember { mutableStateOf<ScrubMenu?>(null) }
-    var cancelSignal by remember { mutableIntStateOf(0) }
+    var buttonsFromHandle by remember { mutableStateOf(false) }
+    val session = remember { HandleSession() }
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
-    val gestures = WindowInsets.systemGestures
+    val system = WindowInsets.systemGestures
     val safe = WindowInsets.safeDrawing
+    val safeGestures = WindowInsets.safeGestures
     val keyboard = notebookKeyboardVisible()
     var viewport by remember { mutableStateOf(IntSize.Zero) }
-    val view = LocalView.current
+    var hostTop by remember { mutableFloatStateOf(0f) }
     val rowHeight = (44 * density.fontScale.coerceIn(1f, 1.5f)).dp
-    val leftMargin = maxOf(gestures.getLeft(density, direction), safe.getLeft(density, direction))
-    val rightMargin = maxOf(gestures.getRight(density, direction), safe.getRight(density, direction))
-    val topMargin = safe.getTop(density)
-    val bottomMargin = safe.getBottom(density)
-
-    val narrowBand = with(density) { 18.dp.toPx() }
-    val left = with(density) { maxOf(leftMargin.toFloat(), 16.dp.toPx()) + 2.dp.toPx() }
-    val right = with(density) { maxOf(rightMargin.toFloat(), 16.dp.toPx()) + 2.dp.toPx() }
+    val leftMargin = maxOf(system.getLeft(density, direction), safe.getLeft(density, direction), safeGestures.getLeft(density, direction))
+    val rightMargin = maxOf(system.getRight(density, direction), safe.getRight(density, direction), safeGestures.getRight(density, direction))
+    val left = with(density) { maxOf(leftMargin.toFloat(), 20.dp.toPx()) + 8.dp.toPx() }
+    val right = with(density) { maxOf(rightMargin.toFloat(), 20.dp.toPx()) + 8.dp.toPx() }
     val inset = with(density) { 8.dp.toPx() }
-    val top = topMargin + inset
-    val bottom = viewport.height - bottomMargin - inset
+    val top = safe.getTop(density) + inset
+    val bottom = viewport.height - safe.getBottom(density) - inset
     val width = viewport.width.toFloat()
-    val center = (top + bottom) / 2
-    val gripHalfHeight = with(density) { 42.dp.toPx() }
-    // The visible middle grip is wider; elsewhere preserve the existing narrow rail.
-    // Keep the extra width short of ordinary page/row swipe starts on narrow phones.
-    val wideBand = with(density) { (width * 0.20f - maxOf(left, right)).coerceIn(narrowBand, 36.dp.toPx()) }
     val panelHeight = with(density) { HeaderHeight.toPx() + items.size * rowHeight.toPx() + FooterHeight.toPx() }
     val panelWidth = with(density) { min(224.dp.toPx(), width - left - right - 2 * inset) }
-    val canPull = gestureEnabled && !keyboard && !showButtons && actions.isNotEmpty() &&
+    val buttons = showButtons || buttonsFromHandle
+    val canPull = gestureEnabled && !keyboard && !buttons && actions.isNotEmpty() &&
         bottom - top >= panelHeight && panelWidth >= with(density) { 128.dp.toPx() }
 
+    fun dismissButtons() {
+        buttonsFromHandle = false
+        if (showButtons) onDismissButtons()
+    }
+
     BackHandler(enabled = menu != null) {
-        cancelSignal++
+        session.cancel()
         menu = null
     }
 
-    val touch = if (!canPull) Modifier else {
-        Modifier.pointerInput(ids, cancelSignal, view, rowHeight, leftMargin, rightMargin, topMargin, bottomMargin, viewport) {
-            awaitEachGesture {
-                val start = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                if (start.type != PointerType.Touch) return@awaitEachGesture
-                val startedWithSignal = cancelSignal
-                val band = activeRailWidth(start.position.y, center, gripHalfHeight, narrowBand, wideBand)
-                val edge = menuEdgeAt(start.position.x, width, left, right, band)
-                    ?: return@awaitEachGesture
-                val belowCount = items.lastIndex - originIndex
-                val h = rowHeight.toPx()
-                val slop = viewConfiguration.touchSlop
-                val openAt = maxOf(28.dp.toPx(), slop * 1.5f)
-                val endRoom = 20.dp.toPx()
-                if (!canScrubFrom(start.position.y, top + openAt / 1.5f, bottom - openAt / 1.5f, originIndex, belowCount, endRoom)) {
-                    return@awaitEachGesture
-                }
-
-                var ownsDrag = false
-                var active: ScrubMenu? = null
-                try {
-                    while (true) {
-                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
-                        if (change.id != start.id || change.isConsumed || cancelSignal != startedWithSignal) break
-                        val delta = change.position - start.position
-                        val pull = edge.inward(delta.x)
-                        if (!change.pressed) {
-                            val selected = active?.selected
-                            if (selected != null && change.changedToUp() && pull > slop && change.position.y in top..bottom) {
-                                change.consume()
-                                menu = null
-                                currentItems.getOrNull(selected)?.takeIf { it.id == ids[selected] }?.select?.invoke()
-                            }
-                            break
-                        }
-                        if (!ownsDrag) {
-                            if (change.uptimeMillis - start.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) break
-                            if (delta.getDistance() < slop) {
-                                // Respect a child that already started selecting or scrolling.
-                                val final = awaitPointerEvent(PointerEventPass.Final).changes.singleOrNull() ?: break
-                                if (delta.getDistance() > 0 && final.isConsumed) break
-                                continue
-                            }
-                            if (pull <= 0 || !isHorizontal(delta.x, delta.y)) break
-                            ownsDrag = true
-                        }
-                        change.consume()
-                        val previous = active
-                        if (previous == null && !isHorizontal(delta.x, delta.y)) break
-                        if (previous == null && pull >= openAt) {
-                            val origin = change.position.y
-                            // One fast event can overshoot the normal diagonal allowance.
-                            if (!canScrubFrom(origin, top, bottom, originIndex, belowCount, endRoom)) break
-                            // Keep every item reachable without requiring a drag into a system bar.
-                            val above = min(h, (origin - top) / originIndex.coerceAtLeast(1)).coerceAtLeast(endRoom)
-                            val below = min(h, (bottom - origin) / belowCount.coerceAtLeast(1)).coerceAtLeast(endRoom)
-                            active = ScrubMenu(
-                                edge, origin, above, below, panelWidth.toDp(),
-                                (if (edge == MenuEdge.LEFT) left + inset else width - right - inset - panelWidth).roundToInt(),
-                                (origin - HeaderHeight.toPx() - (originIndex + 0.5f) * h)
-                                    .coerceIn(top, bottom - panelHeight).roundToInt(),
-                                originIndex,
-                            )
-                            menu = active
-                        } else if (previous != null) {
-                            // Move the same thumb back toward its starting edge to cancel.
-                            if (pull <= slop || change.position.y !in top..bottom) break
-                            val selected = scrubbedIndex(
-                                change.position.y - previous.originY,
-                                previous.aboveStep, previous.belowStep, originIndex, previous.selected, items.lastIndex,
-                            )
-                            if (selected != previous.selected) {
-                                active = previous.copy(selected = selected)
-                                menu = active
-                                val tick = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) HapticFeedbackConstants.SEGMENT_TICK
-                                else HapticFeedbackConstants.CLOCK_TICK
-                                view.performHapticFeedback(tick)
-                            }
-                        }
-                    }
-                } finally {
+    // Only intercept a second finger joining an existing handle press. This
+    // cancels the tap as well as the drag, even when the second finger is outside
+    // the handle. Ordinary page and editor input is never consumed here.
+    val watchAdditionalPointers = Modifier.pointerInput(session) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var pressing: Int
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                pressing = event.changes.count { it.pressed }
+                if (session.onPointers(pressing)) {
+                    event.changes.forEach { it.consume() }
                     menu = null
+                }
+            } while (pressing > 0)
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { viewport = it }
+            .onGloballyPositioned { hostTop = it.positionInRoot().y }
+            .testTag("side-menu-host")
+            .then(watchAdditionalPointers),
+    ) {
+        content {
+            if (canPull) {
+                Box(Modifier.fillMaxWidth().height(HandleSize)) {
+                    val panePadding = with(density) { maxOf(left, right).toDp() + HandleSize + 8.dp }
+                    if (width > with(density) { (panePadding * 2 + 82.dp).toPx() }) {
+                        Text(
+                            "Pull in or tap",
+                            modifier = Modifier.align(Alignment.Center).padding(horizontal = panePadding),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    for (edge in MenuEdge.entries) {
+                        val leftEdge = edge == MenuEdge.LEFT
+                        val placement = Modifier
+                            .align(if (leftEdge) AbsoluteAlignment.TopLeft else AbsoluteAlignment.TopRight)
+                            .absoluteOffset { IntOffset((if (leftEdge) left else -right).roundToInt(), 0) }
+                        SideGrip(
+                            modifier = placement,
+                            edge = edge,
+                            space = HandleSpace(
+                                top, bottom, with(density) { panelWidth.toDp() },
+                                (if (leftEdge) left + inset else width - right - inset - panelWidth).roundToInt(),
+                                panelHeight,
+                            ),
+                            hostTop = hostTop,
+                            items = items,
+                            originIndex = originIndex,
+                            rowHeight = rowHeight,
+                            session = session,
+                            onMenu = { menu = it },
+                            onClick = { if (menu == null) buttonsFromHandle = true },
+                        )
+                    }
                 }
             }
         }
-    }
-
-    Box(Modifier.fillMaxSize().onSizeChanged { viewport = it }.testTag("side-menu-host").then(touch)) {
-        content()
-        if (canPull && menu == null) {
-            // Bias the visible target toward the app, well beyond the Back strip.
-            val innerStart = wideBand * 0.75f
-            SideGrip("left", left + innerStart, center)
-            SideGrip("right", width - right - innerStart, center)
-        }
         menu?.takeIf { it.selected in items.indices }?.let { ScrubMenuPanel(it, items, rowHeight) }
     }
-    if (showButtons) {
+    if (buttons) {
         AlertDialog(
-            onDismissRequest = onDismissButtons,
+            onDismissRequest = ::dismissButtons,
             title = { Text("Side menu") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -303,33 +275,143 @@ internal fun SideMenuHost(
                         TextButton(
                             modifier = Modifier.fillMaxWidth().testTag("side-menu-action-${action.id}"),
                             onClick = {
-                                onDismissButtons()
+                                dismissButtons()
                                 action.select?.invoke()
                             },
                         ) { SideActionLabel(action, maxLines = 3) }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = onDismissButtons) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = ::dismissButtons) { Text("Cancel") } },
         )
     }
 }
 
-/** Decorative only: clicks, long presses and vertical drags still reach the real controls. */
 @Composable
-private fun BoxScope.SideGrip(side: String, x: Float, y: Float) {
-    val density = LocalDensity.current
-    val gripSize = 4.dp
-    val gripHeight = 40.dp
-    val left = with(density) { (x - gripSize.toPx() / 2).roundToInt() }
-    val top = with(density) { (y - gripHeight.toPx() / 2).roundToInt() }
+private fun SideGrip(
+    modifier: Modifier,
+    edge: MenuEdge,
+    space: HandleSpace,
+    hostTop: Float,
+    items: List<SideAction>,
+    originIndex: Int,
+    rowHeight: Dp,
+    session: HandleSession,
+    onMenu: (ScrubMenu?) -> Unit,
+    onClick: () -> Unit,
+) {
+    val leftEdge = edge == MenuEdge.LEFT
+    val side = if (leftEdge) "left" else "right"
+    val description = if (leftEdge) "Open left side menu" else "Open right side menu"
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(13.dp)
+    val view = LocalView.current
+    val itemIds = items.map(SideAction::id)
+    val currentItems by rememberUpdatedState(items)
+    val updateMenu by rememberUpdatedState(onMenu)
+    var gripTop by remember { mutableFloatStateOf(Float.NaN) }
+    val currentGripOffset by rememberUpdatedState(gripTop - hostTop)
+
     Box(
-        modifier = Modifier.align(AbsoluteAlignment.TopLeft)
-            .absoluteOffset { IntOffset(left, top) }
-            .size(gripSize, gripHeight)
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.84f), RoundedCornerShape(4.dp))
-            .testTag("side-grip-" + side),
-    )
+        modifier
+            .size(HandleSize)
+            .onGloballyPositioned { gripTop = it.positionInRoot().y }
+            .testTag("side-grip-" + side)
+            .background(colors.primaryContainer)
+            .border(1.dp, colors.primary.copy(alpha = 0.40f), shape)
+            .pointerInput(edge, space, itemIds, rowHeight, view, session) {
+                awaitEachGesture {
+                    val start = awaitFirstDown(requireUnconsumed = true, pass = PointerEventPass.Initial)
+                    if (start.type != PointerType.Touch && start.type != PointerType.Stylus) return@awaitEachGesture
+                    val localTop = currentGripOffset
+                    if (!localTop.isFinite()) return@awaitEachGesture
+                    val token = session.begin()
+                    if (token == null) {
+                        start.consume()
+                        return@awaitEachGesture
+                    }
+
+                    val h = rowHeight.toPx()
+                    val slop = viewConfiguration.touchSlop
+                    val openAt = maxOf(22.dp.toPx(), slop * 1.3f)
+                    val endRoom = 20.dp.toPx()
+                    val belowCount = itemIds.lastIndex - originIndex
+                    var active: ScrubMenu? = null
+                    var moved = false
+                    try {
+                        while (true) {
+                            val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
+                            if (change.id != start.id || change.isConsumed) break
+                            if (!session.owns(token)) {
+                                change.consume()
+                                break
+                            }
+                            val delta = change.position - start.position
+                            val pull = edge.inward(delta.x)
+                            val y = localTop + change.position.y
+                            val previous = active
+                            if (!change.pressed) {
+                                val completed = change.changedToUp()
+                                if (moved) change.consume()
+                                if (previous != null && completed && pull > slop && y in space.top..space.bottom) {
+                                    updateMenu(null)
+                                    currentItems.getOrNull(previous.selected)
+                                        ?.takeIf { it.id == itemIds[previous.selected] }?.select?.invoke()
+                                }
+                                break
+                            }
+
+                            // The clickable owns an ordinary tap. Once a drag leaves slop,
+                            // never reinterpret it as a click even if the thumb comes back.
+                            if (delta.getDistance() >= slop) moved = true
+                            if (moved) change.consume()
+                            if (previous == null) {
+                                when (classifySidePull(pull, delta.y, slop, openAt)) {
+                                    SidePull.AWAIT -> continue
+                                    SidePull.REJECT -> break
+                                    SidePull.OPEN -> Unit
+                                }
+                                if (!canScrubFrom(y, space.top, space.bottom, originIndex, belowCount, endRoom)) break
+                                val above = min(h, (y - space.top) / originIndex.coerceAtLeast(1)).coerceAtLeast(endRoom)
+                                val below = min(h, (space.bottom - y) / belowCount.coerceAtLeast(1)).coerceAtLeast(endRoom)
+                                active = ScrubMenu(
+                                    edge, y, above, below, space.panelWidth, space.panelLeft,
+                                    (y - HeaderHeight.toPx() - (originIndex + 0.5f) * h)
+                                        .coerceIn(space.top, space.bottom - space.panelHeight).roundToInt(),
+                                    originIndex,
+                                )
+                                updateMenu(active)
+                            } else {
+                                if (pull <= slop || y !in space.top..space.bottom) break
+                                val selected = scrubbedIndex(
+                                    y - previous.originY,
+                                    previous.aboveStep, previous.belowStep, originIndex, previous.selected, itemIds.lastIndex,
+                                )
+                                if (selected != previous.selected) {
+                                    active = previous.copy(selected = selected)
+                                    updateMenu(active)
+                                    val tick = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                        HapticFeedbackConstants.SEGMENT_TICK
+                                    } else HapticFeedbackConstants.CLOCK_TICK
+                                    view.performHapticFeedback(tick)
+                                }
+                            }
+                        }
+                    } finally {
+                        if (session.end(token)) updateMenu(null)
+                    }
+                }
+            }
+            .clickable(role = Role.Button, onClickLabel = "Open side menu", onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (leftEdge) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowLeft,
+            contentDescription = null,
+            tint = colors.primary,
+        )
+    }
 }
 
 @Composable

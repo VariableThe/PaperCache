@@ -1,30 +1,30 @@
 package com.papercache.mobile.ui
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SideMenuTest {
-    @Test fun sidesUsePhysicalPositionsAndLeaveOuterSystemAreasUntouched() {
-        assertNull(menuEdgeAt(7f, 400f, 22f, 28f, 18f))
-        assertNull(menuEdgeAt(386f, 400f, 22f, 28f, 18f))
-        assertEquals(MenuEdge.LEFT, menuEdgeAt(28f, 400f, 22f, 28f, 18f))
-        assertEquals(MenuEdge.RIGHT, menuEdgeAt(365f, 400f, 22f, 28f, 18f))
-        assertNull(menuEdgeAt(60f, 400f, 22f, 28f, 18f))
-        assertNull(menuEdgeAt(25f, 70f, 22f, 28f, 18f))
-        assertEquals(30f, MenuEdge.LEFT.inward(30f))
-        assertEquals(30f, MenuEdge.RIGHT.inward(-30f))
+    @Test fun gripsUsePhysicalInwardMotionAndAcceptAnInitiallyDiagonalPull() {
+        val slop = 8f
+        val openAt = 22f
+        for (edge in MenuEdge.entries) {
+            val direction = if (edge == MenuEdge.LEFT) 1f else -1f
+            assertEquals(30f, edge.inward(direction * 30f))
+            assertEquals(SidePull.AWAIT, classifySidePull(edge.inward(direction * 2f), 5f, slop, openAt))
+            assertEquals(SidePull.AWAIT, classifySidePull(edge.inward(direction * 10f), 12f, slop, openAt))
+            assertEquals(SidePull.AWAIT, classifySidePull(edge.inward(direction * 20f), 14f, slop, openAt))
+            assertEquals(SidePull.OPEN, classifySidePull(edge.inward(direction * 28f), 16f, slop, openAt))
+            assertEquals(SidePull.REJECT, classifySidePull(edge.inward(-direction * 9f), 1f, slop, openAt))
+        }
     }
 
-    @Test fun onlyTheVisibleCenterGripUsesTheWiderStartBand() {
-        val rail = activeRailWidth(y = 321f, centerY = 320f, halfGripHeight = 42f, narrow = 18f, wide = 36f)
-        assertEquals(36f, rail)
-        assertEquals(18f, activeRailWidth(y = 370f, centerY = 320f, halfGripHeight = 42f, narrow = 18f, wide = 36f))
-        assertEquals(MenuEdge.LEFT, menuEdgeAt(53f, 360f, 26f, 26f, rail))
-        assertNull(menuEdgeAt(53f, 360f, 26f, 26f, 18f))
-        assertNull(menuEdgeAt(10f, 360f, 26f, 26f, rail))
+    @Test fun scrollingOrADeepDiagonalDoesNotArmTheMenu() {
+        assertEquals(SidePull.AWAIT, classifySidePull(1f, 7f, 8f, 22f))
+        assertEquals(SidePull.REJECT, classifySidePull(5f, 19f, 8f, 22f))
+        assertEquals(SidePull.REJECT, classifySidePull(29f, 61f, 8f, 22f))
+        assertEquals(SidePull.OPEN, classifySidePull(22f, -15f, 8f, 22f))
     }
 
     @Test fun openingNearABarCannotLeaveTheEndOptionsUnreachable() {
