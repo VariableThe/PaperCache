@@ -165,6 +165,12 @@ class SideMenuTest {
 
     @Test
     fun verticalFirstAndOuterEdgeDoNotStartASideMenu() {
+        fun staysInNotebook() {
+            active.assertDoesNotExist()
+            rule.onNodeWithText("Side menu").assertDoesNotExist()
+            newNote.assertIsDisplayed()
+        }
+
         val left = stroke(right = false)
         host.performTouchInput {
             down(left.start)
@@ -172,23 +178,27 @@ class SideMenuTest {
             moveTo(left.start + Offset(56.dp.toPx(), 68.dp.toPx()))
             up()
         }
-        active.assertDoesNotExist()
-        rule.onNodeWithText("Side menu").assertDoesNotExist()
+        staysInNotebook()
 
+        // This stroke tests a neutral surface, not a row. On populated
+        // notebooks a large right swipe on a row deliberately opens Preview.
+        val summary = "ON THIS DEVICE"
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(summary, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        val summaryY = rule.onNodeWithText(summary, substring = true).fetchSemanticsNode().boundsInRoot.center.y -
+            host.fetchSemanticsNode().boundsInRoot.top
         host.performTouchInput {
-            down(Offset(left.start.x, height * 0.78f))
-            moveTo(Offset(width * 0.72f, height * 0.78f))
+            down(Offset(left.start.x, summaryY))
+            moveTo(Offset(width * 0.72f, summaryY))
             up()
         }
-        active.assertDoesNotExist()
+        staysInNotebook()
 
         host.performTouchInput {
             down(Offset(1.dp.toPx(), left.start.y))
             moveTo(left.start + Offset(56.dp.toPx(), 0f))
             cancel()
         }
-        active.assertDoesNotExist()
-        newNote.assertIsDisplayed()
+        staysInNotebook()
     }
 
     @Test
