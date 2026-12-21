@@ -84,7 +84,12 @@ jobs:
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
-          ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest
+          if ! ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest; then
+            # Gradle truncates instrumented failures to two lines. Print only the test source locations.
+            find app/build/outputs/androidTest-results/connected -name '*.xml' \
+              -exec grep -hoE 'Notebook(Smoke|Gesture)Test.kt:[0-9]+' {} + | sort -u || true
+            exit 1
+          fi
           # Exchange synthetic files only, through the actual CLI and a fresh debug emulator.
           exchange_dir=$(mktemp -d "$RUNNER_TEMP/papercache-exchange.XXXXXX")
           node ../../sync/roundtrip-ci.mjs prepare "$exchange_dir"

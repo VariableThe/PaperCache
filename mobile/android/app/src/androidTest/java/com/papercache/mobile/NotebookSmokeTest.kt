@@ -14,8 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import org.junit.Assert.assertTrue
@@ -27,61 +26,56 @@ import org.junit.runner.RunWith
 class NotebookSmokeTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
+    private fun awaitLabel(stage: String, text: String, visible: Boolean = true) {
+        try {
+            rule.waitUntil(timeoutMillis = 5_000) {
+                rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() == visible
+            }
+        } catch (failure: Throwable) {
+            throw AssertionError("Notebook stage failed: $stage (label '$text', visible=$visible)", failure)
+        }
+    }
+
     @Test
     fun noteWrittenInTheAppSurvivesTrashUndoAndActivityRecreation() {
         rule.onNodeWithContentDescription("New note").performClick()
-        rule.waitUntil(timeoutMillis = 5_000) {
-            rule.onAllNodesWithText("Preview").fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitLabel("create note", "Preview")
         val note = "# Emulator test\n/check keep this"
         rule.onNodeWithContentDescription("Markdown editor").performTextInput(note)
         rule.onNodeWithText("Preview").performClick()
-        rule.waitUntil(timeoutMillis = 5_000) {
-            rule.onAllNodesWithText("Emulator test").fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitLabel("Preview button", "Emulator test")
         rule.onNodeWithText("Emulator test").assertIsDisplayed()
 
-        // These are real touch events, not direct calls to the swipe callbacks.
+        // Inject real strokes inside the controls, not from a system Back edge
+        // or an adjacent toolbar button's touch target.
         val titleRegion = rule.onNodeWithTag("editor-title-swipe", useUnmergedTree = true)
-        titleRegion.performTouchInput { swipeRight() }
+        titleRegion.performTouchInput { swipe(percentOffset(0.12f, 0.5f), percentOffset(0.88f, 0.5f), 260) }
         rule.onNodeWithContentDescription("Markdown editor").assertIsDisplayed()
-        titleRegion.performTouchInput { swipeLeft() }
-        rule.waitUntil(timeoutMillis = 5_000) {
-            rule.onAllNodesWithText("Emulator test").fetchSemanticsNodes().isNotEmpty()
-        }
+        titleRegion.performTouchInput { swipe(percentOffset(0.88f, 0.5f), percentOffset(0.12f, 0.5f), 260) }
+        awaitLabel("title swipe into Preview", "Emulator test")
         rule.onNodeWithText("Emulator test").assertIsDisplayed()
 
         rule.onNodeWithContentDescription("Back to notes").performClick()
-        rule.waitUntil(timeoutMillis = 5_000) {
-            rule.onAllNodesWithText("# Emulator test").fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitLabel("return to saved row", "# Emulator test")
         val noteRow = hasTestTag("note-row") and hasText("# Emulator test")
         val row = rule.onNode(noteRow)
         // Revealing actions must leave the note in the notebook, not trash it.
-        row.performTouchInput { swipeLeft() }
+        row.performTouchInput { swipe(percentOffset(0.88f, 0.5f), percentOffset(0.12f, 0.5f), 260) }
         rule.onNodeWithText("Move to Trash").assertIsDisplayed()
         row.assertIsDisplayed()
-        row.performTouchInput { swipeRight() }
-        rule.waitUntil(timeoutMillis = 5_000) {
-            rule.onAllNodesWithText("Move to Trash").fetchSemanticsNodes().isEmpty()
-        }
+        row.performTouchInput { swipe(percentOffset(0.12f, 0.5f), percentOffset(0.88f, 0.5f), 260) }
+        awaitLabel("close row actions", "Move to Trash", visible = false)
         row.assertIsDisplayed()
         // Buttons remain available without using any gesture.
         rule.onNode(
             hasContentDescription("Show actions for ", substring = true) and hasAnyAncestor(noteRow),
         ).performClick()
         rule.onNodeWithText("Move to Trash").performClick()
-        rule.waitUntil(timeoutMillis = 5_000) {
-            rule.onAllNodesWithText("Undo").fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitLabel("show Trash undo", "Undo")
         rule.onNodeWithText("Undo").performClick()
-        rule.waitUntil(timeoutMillis = 5_000) {
-            rule.onAllNodesWithText("# Emulator test").fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitLabel("restored row", "# Emulator test")
         rule.activityRule.scenario.recreate()
-        rule.waitUntil(timeoutMillis = 5_000) {
-            rule.onAllNodesWithText("# Emulator test").fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitLabel("recreated notebook", "# Emulator test")
         rule.onNodeWithText("# Emulator test").assertIsDisplayed()
     }
 
