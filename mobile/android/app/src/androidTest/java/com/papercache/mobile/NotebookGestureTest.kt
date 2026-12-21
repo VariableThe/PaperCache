@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -53,6 +54,7 @@ class NotebookGestureTest {
     @Test
     fun readEditAndReturnUsingThePageNotTheToolbar() {
         newNote("# Page swipe\n/check Keep the change")
+        rule.awaitSideGrip()
         page.drag(0.78f, 0.22f)
         waitFor("Page swipe")
         rule.onNodeWithContentDescription("Task: Keep the change").performTouchInput {
@@ -61,23 +63,42 @@ class NotebookGestureTest {
         }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Keep the change").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("Task: Keep the change").assertIsOn()
+        rule.hideKeyboardForGestureTest()
+        rule.awaitSideGrip()
         page.drag(0.22f, 0.78f)
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Markdown editor").fetchSemanticsNodes().isNotEmpty() }
         editor.assertIsDisplayed()
         rule.onNodeWithText("# Page swipe\n/checked Keep the change").assertIsDisplayed()
+        rule.awaitSideGrip()
         page.drag(0.22f, 0.78f)
         waitFor("# Page swipe")
         val row = rule.onNode(hasTestTag("note-row") and hasText("# Page swipe"))
-        row.drag(0.78f, 0.22f)
-        // Even a drag entirely within the Trash button must close actions, not act as a tap.
-        rule.onNodeWithText("Move to Trash").drag(0.10f, 0.90f)
-        rule.onNodeWithText("Move to Trash").assertDoesNotExist()
-        rule.onNodeWithText("Undo").assertDoesNotExist()
         row.assertIsDisplayed().drag(0.22f, 0.78f)
         waitFor("Page swipe")
         rule.onNodeWithContentDescription("Task: Keep the change").assertIsOn()
         rule.onNodeWithText("Edit").assertIsDisplayed()
         rule.onNodeWithContentDescription("Note actions").performClick()
         rule.onNodeWithText("Export note bundle").assertIsDisplayed()
+    }
+
+    @Test
+    fun draggingWithinTheTrashButtonOnlyClosesTheRowActions() {
+        newNote("# Safe row gesture")
+        rule.onNodeWithContentDescription("Back to notes").performClick()
+        waitFor("# Safe row gesture")
+        val row = rule.onNode(hasTestTag("note-row") and hasText("# Safe row gesture"))
+        row.assertIsDisplayed().drag(0.78f, 0.22f)
+        waitFor("Move to Trash")
+        // Finish the strip's enter transition before locating the button hit area.
+        rule.mainClock.advanceTimeBy(420)
+        rule.onNodeWithText("Move to Trash").assertIsDisplayed().drag(0.10f, 0.90f)
+        // Wait for the actual exit transition, not for a change to just its alpha.
+        rule.waitUntil(5_000) {
+            rule.onAllNodesWithText("Move to Trash").fetchSemanticsNodes().isEmpty()
+        }
+        rule.onNodeWithText("Move to Trash").assertDoesNotExist()
+        rule.onNodeWithText("Undo").assertDoesNotExist()
+        row.assertIsDisplayed()
     }
 
     @Test

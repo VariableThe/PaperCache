@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -78,8 +79,10 @@ internal fun EditorScreen(
     // Keep cursor and composition metadata, never another copy of the draft.
     var selection by remember { mutableStateOf(TextRange.Zero) }
     var composition by remember { mutableStateOf<TextRange?>(null) }
+    val keyboard = LocalSoftwareKeyboardController.current
     val switchMode = {
         composition = null
+        if (!preview) keyboard?.hide()
         preview = !preview
     }
     val forward = if (!preview && !note.busy) SwipeAction("Preview", switchMode) else null
