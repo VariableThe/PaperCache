@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **macOS app signature:** The whole app bundle now has a valid ad hoc signature. Earlier releases signed only the executable, so signature checks rejected the app. PaperCache is still not notarized, so a manual download may still need the `xattr` command in the README.
+
 ## [v0.6.3] - 2026-12-21
 
 ### Added
