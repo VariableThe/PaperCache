@@ -23,6 +23,13 @@ This log tracks all significant changes, updates, and versions in the PaperCache
 
 **Files changed:** `src-tauri/src/commands/{fs,mod,onboarding}.rs`, `.github/workflows/ci.yml`, `src/App.*`, `src/api.ts`, `src/types.d.ts`, desktop note storage, hotkeys, search and actions, `CHANGELOG.md`, `AUDIT_LOG.md`.
 
+## 2026-12-21 (MCP: include the server in desktop packages)
+**Change:** Build the local MCP server and its dependencies into one desktop resource. Run real stdio clients against both the source build and an isolated copy of that resource in CI.
+
+**Details/Why:** Users no longer need a source checkout for MCP. The official TypeScript SDK 2.6.0 supports modern 2026-07-28 requests and legacy initialization. No background process, automatic registration, HTTP listener, write access, vault defaults or changes to published versions.
+
+**Files changed:** `mcp/`, `scripts/bundle-mcp.mjs`, `src-tauri/tauri.conf.json`, `package.json`, `.gitignore`, `.github/workflows/{ci,release}.yml`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-20 (MCP: optional read-only Markdown access)
 **Change:** Isolated the MCP work from #95 as a standalone stdio package. Require an explicit local vault and expose only bounded list, search and read operations. Added temporary-vault and compiled-client tests to CI.
 

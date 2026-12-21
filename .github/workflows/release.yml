@@ -140,6 +140,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Install isolated MCP dependencies before signing
+        run: npm --prefix mcp ci --ignore-scripts --no-audit --no-fund
+
       - name: Sanitize Tauri Signing Key
         shell: bash
         env:

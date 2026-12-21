@@ -65,7 +65,8 @@ xattr -cr /Applications/PaperCache.app
 ```bash
 git clone https://github.com/VariableThe/PaperCache.git
 cd PaperCache
-npm install
+npm ci
+npm --prefix mcp ci --ignore-scripts
 npm run tauri dev # for local development
 npm run tauri build # for production bundling
 ```
@@ -108,7 +109,7 @@ PaperCache brings AI right into your note — no subscription, no middleman. You
 
 ### Local MCP (optional)
 
-To let a trusted MCP client list, search and read Markdown notes from a folder you select, see the [read-only stdio server](mcp/README.md). It runs separately from the desktop app and is never enabled automatically.
+Desktop builds now include the [read-only MCP server](mcp/README.md) and its JS dependencies. You only need Node.js 22+ if you connect an MCP client. Nothing starts automatically: choose a folder explicitly to allow listing, searching and reading its Markdown notes. Already on v0.6.2? That release was source-only for MCP.
 
 ---
 
