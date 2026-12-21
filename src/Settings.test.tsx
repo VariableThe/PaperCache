@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import Settings from './Settings'
 import { DEFAULT_FONT, FONT_PRESETS } from './lib/fonts'
@@ -29,8 +29,8 @@ describe('Settings Component', () => {
     expect(screen.getByText('Settings')).toBeInTheDocument()
     expect(screen.getByText('AI Configuration')).toBeInTheDocument()
     expect(screen.getByText('Global Shortcuts')).toBeInTheDocument()
-    expect(screen.getByText('System')).toBeInTheDocument()
-    expect(screen.getByText('Appearance')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'System' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Appearance' })).toBeInTheDocument()
   })
 
   it('loads API key status from IPC', async () => {
@@ -41,7 +41,8 @@ describe('Settings Component', () => {
       render(<Settings />)
     })
 
-    expect(screen.getByText('API Key ✅ (Set)')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Inline AI' }))
+    expect(screen.getByLabelText('API key (set)')).toBeVisible()
     expect(screen.getByPlaceholderText('Enter new key to replace existing')).toBeInTheDocument()
   })
 
@@ -50,7 +51,8 @@ describe('Settings Component', () => {
       render(<Settings />)
     })
 
-    const apiKeyInput = screen.getByPlaceholderText('sk-...')
+    fireEvent.click(screen.getByRole('tab', { name: 'Inline AI' }))
+    const apiKeyInput = screen.getByLabelText('API key')
     fireEvent.change(apiKeyInput, { target: { value: 'sk-new-key' } })
 
     expect((apiKeyInput as HTMLInputElement).value).toBe('sk-new-key')
@@ -61,8 +63,10 @@ describe('Settings Component', () => {
       render(<Settings />)
     })
 
-    const apiKeyInput = screen.getByPlaceholderText('sk-...')
+    fireEvent.click(screen.getByRole('tab', { name: 'Inline AI' }))
+    const apiKeyInput = screen.getByLabelText('API key')
     fireEvent.change(apiKeyInput, { target: { value: 'sk-new-key' } })
+    fireEvent.click(screen.getByRole('tab', { name: 'System' }))
 
     const saveButton = screen.getByText('Save Settings')
     fireEvent.click(saveButton)
@@ -158,6 +162,120 @@ describe('Settings Component', () => {
       noteFontSize: 100,
       noteFontWeight: 400,
     })
+  })
+
+  describe('MCP setup', () => {
+    const helper = '/Applications/Insulated Notes.app/Contents/Resources/mcp/papercache-mcp.cjs'
+    const folder = `/Users/example/Approved "Mira's notes"`
+    let writeText: ReturnType<typeof vi.fn<(text: string) => Promise<void>>>
+    let clipboard: PropertyDescriptor | undefined
+
+    beforeEach(() => {
+      vi.mocked(window.electronAPI.getMcpBundle).mockReset().mockResolvedValue({
+        status: 'available',
+        path: helper,
+      })
+      vi.mocked(window.electronAPI.chooseMcpFolder).mockReset().mockResolvedValue(folder)
+      writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+      clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    })
+
+    afterEach(() => {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+    })
+
+    async function showSetup() {
+      await act(async () => render(<Settings />))
+      expect(window.electronAPI.getMcpBundle).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('tab', { name: 'MCP' }))
+      expect(await screen.findByText(helper)).toBeVisible()
+      expect(screen.getByText(/Nothing connects automatically/)).toBeVisible()
+      expect(window.electronAPI.chooseMcpFolder).not.toHaveBeenCalled()
+      expect(writeText).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Set up MCP' }))
+    }
+
+    it('gates copying on a chosen folder and never persists or connects it', async () => {
+      await showSetup()
+      expect(screen.getByRole('button', { name: 'Copy for my agent' })).toBeDisabled()
+      fireEvent.click(screen.getByRole('button', { name: 'Choose folder…' }))
+      expect(await screen.findByText(folder)).toBeVisible()
+      fireEvent.click(screen.getByRole('tab', { name: 'Inline AI' }))
+      fireEvent.change(screen.getByLabelText(/API key/), { target: { value: 'private-test-key' } })
+      fireEvent.click(screen.getByRole('tab', { name: 'MCP' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Set up MCP' }))
+      expect(screen.queryByText(folder)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Copy for my agent' })).toBeDisabled()
+      fireEvent.click(screen.getByRole('button', { name: 'Choose folder…' }))
+      await screen.findByText(folder)
+      fireEvent.click(screen.getByRole('button', { name: 'Copy for my agent' }))
+      expect(await screen.findByText('Copied to the clipboard.')).toBeVisible()
+      const prompt = writeText.mock.calls[0]![0]
+      expect(prompt).toContain(helper)
+      expect(prompt).toContain(JSON.stringify(folder))
+      expect(prompt).not.toContain('private-test-key')
+      expect(window.electronAPI.setApiKey).not.toHaveBeenCalled()
+      expect(window.electronAPI.openExternal).not.toHaveBeenCalled()
+      expect(window.electronAPI.setLaunchAtStartup).not.toHaveBeenCalled()
+      expect(window.electronAPI.saveNote).not.toHaveBeenCalled()
+      expect(vi.mocked(localStorage.setItem).mock.calls.flat().join(' ')).not.toContain(
+        '/Users/example/Approved'
+      )
+    })
+
+    it('keeps clipboard failure copyable and rejects an invalid Node override', async () => {
+      writeText.mockRejectedValueOnce(new Error('Clipboard unavailable'))
+      await showSetup()
+      fireEvent.click(screen.getByRole('button', { name: 'Choose folder…' }))
+      await screen.findByText(folder)
+      fireEvent.click(screen.getByText(/What if my client can’t find Node/))
+      const command = screen.getByLabelText(/Node executable path/)
+      fireEvent.change(command, { target: { value: 'node --version' } })
+      expect(command).toHaveAttribute('aria-invalid', 'true')
+      expect(screen.getByRole('button', { name: 'Copy for my agent' })).toBeDisabled()
+      fireEvent.change(command, { target: { value: '/opt/homebrew/bin/node' } })
+      fireEvent.change(screen.getByLabelText('Setup format'), { target: { value: 'toml' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Copy Codex TOML' }))
+      expect(await screen.findByText(/Copy the selected text manually/)).toBeVisible()
+      const generated = screen.getByRole('textbox', {
+        name: 'Generated setup text',
+      }) as HTMLTextAreaElement
+      expect(generated).toHaveFocus()
+      expect(generated.selectionEnd).toBe(generated.value.length)
+      expect(generated.value).toContain('command = "/opt/homebrew/bin/node"')
+      fireEvent.click(screen.getByRole('button', { name: 'Clear setup draft' }))
+      expect(screen.queryByText(folder)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Set up MCP' })).toHaveFocus()
+    })
+
+    it('keeps a cancelled folder choice unchanged and clears a rejected replacement', async () => {
+      await showSetup()
+      fireEvent.click(screen.getByRole('button', { name: 'Choose folder…' }))
+      await screen.findByText(folder)
+      vi.mocked(window.electronAPI.chooseMcpFolder).mockResolvedValueOnce(null)
+      fireEvent.click(screen.getByRole('button', { name: 'Change folder…' }))
+      expect(await screen.findByRole('button', { name: 'Change folder…' })).toBeEnabled()
+      expect(screen.getByText(folder)).toBeVisible()
+      vi.mocked(window.electronAPI.chooseMcpFolder).mockRejectedValueOnce(new Error('Rejected'))
+      fireEvent.click(screen.getByRole('button', { name: 'Change folder…' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('That folder could not be used')
+      expect(screen.queryByText(folder)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Copy for my agent' })).toBeDisabled()
+    })
+
+    it.each(['missing', 'appImage', 'unsupportedPath'] as const)(
+      'offers no client setup when the resource status is %s',
+      async (status) => {
+        vi.mocked(window.electronAPI.getMcpBundle).mockResolvedValueOnce({ status })
+        await act(async () => render(<Settings />))
+        await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'MCP' })))
+        expect(screen.queryByRole('button', { name: 'Set up MCP' })).not.toBeInTheDocument()
+        expect(screen.queryByText(helper)).not.toBeInTheDocument()
+        expect(window.electronAPI.chooseMcpFolder).not.toHaveBeenCalled()
+      }
+    )
   })
 
   it('calls quitApp when Quit PaperCache is clicked', async () => {

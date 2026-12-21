@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Desktop Settings:** Set up the bundled read-only PaperCache MCP server for a trusted local client. Choose a dedicated folder, then copy an agent setup prompt, JSON or Codex TOML. PaperCache does not save the setup draft or start the server.
+
+### Changed
+- Desktop Settings now groups Appearance, Shortcuts, MCP, Inline AI and System into keyboard-navigable tabs.
+
 ### Fixed
 - **macOS app signature:** The whole app bundle now has a valid ad hoc signature. Earlier releases signed only the executable, so signature checks rejected the app. PaperCache is still not notarized, so a manual download may still need the `xattr` command in the README.
 

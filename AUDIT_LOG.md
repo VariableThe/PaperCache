@@ -9,6 +9,13 @@ This log tracks all significant changes, updates, and versions in the PaperCache
 
 **Files changed:** `CONTRIBUTING.md`, `AUDIT_LOG.md`.
 
+## 2026-12-21 (Desktop: Settings and MCP setup)
+**Change:** Organize Settings into navigable categories and add a manual setup guide for the bundled, read-only MCP server.
+
+**Details/Why:** Users can find the installed helper, choose an explicit local folder, and copy exact client instructions or configuration without installing an extra server. The setup checks only the fixed resource and selected folder metadata. It does not read notes, touch credentials, persist paths, edit a client config or start a server. The UI explains how to verify and remove the connection in the chosen client and warns about provider visibility.
+
+**Files changed:** `src/Settings.*`, `src/components/McpSettings.tsx`, `src/lib/mcpSetup.*`, `src/{api.ts,types.d.ts,setupTests.ts,App.test.tsx}`, `src/hooks/useGlobalHotkey.ts`, `src-tauri/src/{lib.rs,commands/mod.rs,commands/mcp_settings.rs}`, `mcp/test/stdio.fixtures.ts`, `.github/workflows/ci.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (macOS: sign the whole app bundle)
 **Change:** Set Tauri's macOS signing identity to `-` so the bundle and its resources get an ad hoc signature. The release workflow now runs a strict `codesign` check on the packaged archive; a failure leaves the release unpublished.
 
