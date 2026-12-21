@@ -286,8 +286,10 @@ internal fun SideMenuHost(
     Box(Modifier.fillMaxSize().onSizeChanged { viewport = it }.testTag("side-menu-host").then(touch)) {
         content()
         if (canPull && menu == null) {
-            SideGrip("left", left + wideBand / 2, center)
-            SideGrip("right", width - right - wideBand / 2, center)
+            // Bias the visible target toward the app, well beyond the Back strip.
+            val innerStart = wideBand * 0.75f
+            SideGrip("left", left + innerStart, center)
+            SideGrip("right", width - right - innerStart, center)
         }
         menu?.takeIf { it.selected in items.indices }?.let { ScrubMenuPanel(it, items, rowHeight) }
     }

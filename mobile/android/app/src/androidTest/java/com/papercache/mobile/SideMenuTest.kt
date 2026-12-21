@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -257,9 +258,11 @@ class SideMenuTest {
     @Test
     fun searchUsesTheSameContextMenuAndBackClearsItsFilter() {
         fun search() {
-            rule.onNode(hasSetTextAction()).performTextInput("unique absent search fixture")
+            val field = rule.onNode(hasSetTextAction())
+            field.performTextInput("unique absent search fixture")
             waitFor("No matching notes.")
-            rule.hideKeyboardForGestureTest()
+            // Done leaves the filter active but returns touch and focus to the notebook.
+            field.performImeAction()
             rule.awaitSideGrip()
         }
 
