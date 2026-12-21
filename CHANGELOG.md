@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.6.4] - 2026-12-21
+
 ### Added
 - **Desktop Settings:** Set up the bundled read-only PaperCache MCP server for a trusted local client. Choose a dedicated folder, then copy an agent setup prompt, JSON or Codex TOML. PaperCache does not save the setup draft or start the server.
 
