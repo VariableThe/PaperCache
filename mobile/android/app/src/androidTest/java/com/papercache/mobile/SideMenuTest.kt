@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -259,6 +260,7 @@ class SideMenuTest {
             rule.onNode(hasSetTextAction()).performTextInput("unique absent search fixture")
             waitFor("No matching notes.")
             rule.hideKeyboardForGestureTest()
+            rule.awaitSideGrip()
         }
 
         search()
@@ -273,6 +275,9 @@ class SideMenuTest {
 
         search()
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.waitUntil(5_000) {
+            rule.onAllNodesWithContentDescription("Back from search").fetchSemanticsNodes().isEmpty()
+        }
         rule.onNodeWithContentDescription("Back from search").assertDoesNotExist()
         newNote.assertIsDisplayed()
     }
