@@ -2,6 +2,13 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-21 (Android: discoverable controls throughout the preview)
+**Change:** Show the bilateral pull grips, reuse the safe side menu in Trash and Recovery, and make search clear its local filter after the keyboard closes.
+
+**Details/Why:** The otherwise invisible start rail was only 18dp wide. The visible grips provide a wider target without taking the system Back strip, taps, or vertical scrolling. Page navigation yields to a visible keyboard or active editor selection. Real touch tests include multiple short events during the initial pull, wide grips, a vertical scroll from a grip, and Search/Trash/Recovery.
+
+**Files changed:** `mobile/android/`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (Android: isolated Side Menu preview build)
 **Change:** Add an opt-in debug identity and a visible Side Menu Preview label, leaving the existing debug and release IDs and version strings intact.
 

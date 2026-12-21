@@ -28,8 +28,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,6 +52,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -61,7 +64,9 @@ import androidx.compose.ui.semantics.testTag as semanticsTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.min
@@ -81,6 +86,12 @@ internal fun menuEdgeAt(x: Float, width: Float, left: Float, right: Float, band:
     width - x >= right && width - x < right + band -> MenuEdge.RIGHT
     else -> null
 }
+
+internal fun activeRailWidth(y: Float, centerY: Float, halfGripHeight: Float, narrow: Float, wide: Float): Float =
+    if (abs(y - centerY) <= halfGripHeight) wide else narrow
+
+@Composable
+internal fun notebookKeyboardVisible(): Boolean = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
 internal fun canScrubFrom(y: Float, top: Float, bottom: Float, above: Int, below: Int, step: Float): Boolean =
     y >= top + above * step && y <= bottom - below * step
@@ -118,6 +129,13 @@ private val Cancel = SideAction("cancel", "Cancel", Icons.Filled.Close, null)
 private val HeaderHeight = 32.dp
 private val FooterHeight = 28.dp
 
+@Composable
+internal fun SideMenuToolbarButton(enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(Icons.Filled.MoreVert, contentDescription = "Side menu")
+    }
+}
+
 /**
  * Only intercept an inward-first drag beginning just inside the OS Back area.
  * Claim at touch slop in the Initial pass before ordinary page/row swipes can
@@ -141,7 +159,8 @@ internal fun SideMenuHost(
     val direction = LocalLayoutDirection.current
     val gestures = WindowInsets.systemGestures
     val safe = WindowInsets.safeDrawing
-    val keyboard = WindowInsets.ime.getBottom(density) > 0
+    val keyboard = notebookKeyboardVisible()
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
     val view = LocalView.current
     val rowHeight = (44 * density.fontScale.coerceIn(1f, 1.5f)).dp
     val leftMargin = maxOf(gestures.getLeft(density, direction), safe.getLeft(density, direction))
@@ -149,35 +168,45 @@ internal fun SideMenuHost(
     val topMargin = safe.getTop(density)
     val bottomMargin = safe.getBottom(density)
 
+    val narrowBand = with(density) { 18.dp.toPx() }
+    val left = with(density) { maxOf(leftMargin.toFloat(), 16.dp.toPx()) + 2.dp.toPx() }
+    val right = with(density) { maxOf(rightMargin.toFloat(), 16.dp.toPx()) + 2.dp.toPx() }
+    val inset = with(density) { 8.dp.toPx() }
+    val top = topMargin + inset
+    val bottom = viewport.height - bottomMargin - inset
+    val width = viewport.width.toFloat()
+    val center = (top + bottom) / 2
+    val gripHalfHeight = with(density) { 42.dp.toPx() }
+    // The visible middle grip is wider; elsewhere preserve the existing narrow rail.
+    // Keep the extra width short of ordinary page/row swipe starts on narrow phones.
+    val wideBand = with(density) { (width * 0.20f - maxOf(left, right)).coerceIn(narrowBand, 36.dp.toPx()) }
+    val panelHeight = with(density) { HeaderHeight.toPx() + items.size * rowHeight.toPx() + FooterHeight.toPx() }
+    val panelWidth = with(density) { min(224.dp.toPx(), width - left - right - 2 * inset) }
+    val canPull = gestureEnabled && !keyboard && !showButtons && actions.isNotEmpty() &&
+        bottom - top >= panelHeight && panelWidth >= with(density) { 128.dp.toPx() }
+
     BackHandler(enabled = menu != null) {
         cancelSignal++
         menu = null
     }
 
-    val touch = if (!gestureEnabled || keyboard || showButtons || actions.isEmpty()) Modifier else {
-        Modifier.pointerInput(ids, cancelSignal, view, rowHeight, leftMargin, rightMargin, topMargin, bottomMargin) {
+    val touch = if (!canPull) Modifier else {
+        Modifier.pointerInput(ids, cancelSignal, view, rowHeight, leftMargin, rightMargin, topMargin, bottomMargin, viewport) {
             awaitEachGesture {
                 val start = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 if (start.type != PointerType.Touch) return@awaitEachGesture
                 val startedWithSignal = cancelSignal
-                val band = 18.dp.toPx()
-                val left = maxOf(leftMargin.toFloat(), 16.dp.toPx()) + 2.dp.toPx()
-                val right = maxOf(rightMargin.toFloat(), 16.dp.toPx()) + 2.dp.toPx()
-                val edge = menuEdgeAt(start.position.x, size.width.toFloat(), left, right, band)
+                val band = activeRailWidth(start.position.y, center, gripHalfHeight, narrowBand, wideBand)
+                val edge = menuEdgeAt(start.position.x, width, left, right, band)
                     ?: return@awaitEachGesture
-                val top = topMargin + 8.dp.toPx()
-                val bottom = size.height - bottomMargin - 8.dp.toPx()
                 val belowCount = items.lastIndex - originIndex
                 val h = rowHeight.toPx()
-                val panelHeight = HeaderHeight.toPx() + items.size * h + FooterHeight.toPx()
-                val inset = 8.dp.toPx()
-                val panelWidth = min(224.dp.toPx(), size.width - left - right - 2 * inset)
                 val slop = viewConfiguration.touchSlop
                 val openAt = maxOf(28.dp.toPx(), slop * 1.5f)
                 val endRoom = 20.dp.toPx()
-                if (bottom - top < panelHeight || panelWidth < 128.dp.toPx() ||
-                    !canScrubFrom(start.position.y, top + openAt / 1.5f, bottom - openAt / 1.5f, originIndex, belowCount, endRoom)
-                ) return@awaitEachGesture
+                if (!canScrubFrom(start.position.y, top + openAt / 1.5f, bottom - openAt / 1.5f, originIndex, belowCount, endRoom)) {
+                    return@awaitEachGesture
+                }
 
                 var ownsDrag = false
                 var active: ScrubMenu? = null
@@ -219,7 +248,7 @@ internal fun SideMenuHost(
                             val below = min(h, (bottom - origin) / belowCount.coerceAtLeast(1)).coerceAtLeast(endRoom)
                             active = ScrubMenu(
                                 edge, origin, above, below, panelWidth.toDp(),
-                                (if (edge == MenuEdge.LEFT) left + inset else size.width - right - inset - panelWidth).roundToInt(),
+                                (if (edge == MenuEdge.LEFT) left + inset else width - right - inset - panelWidth).roundToInt(),
                                 (origin - HeaderHeight.toPx() - (originIndex + 0.5f) * h)
                                     .coerceIn(top, bottom - panelHeight).roundToInt(),
                                 originIndex,
@@ -248,8 +277,12 @@ internal fun SideMenuHost(
         }
     }
 
-    Box(Modifier.fillMaxSize().testTag("side-menu-host").then(touch)) {
+    Box(Modifier.fillMaxSize().onSizeChanged { viewport = it }.testTag("side-menu-host").then(touch)) {
         content()
+        if (canPull && menu == null) {
+            SideGrip("left", left + wideBand / 2, center)
+            SideGrip("right", width - right - wideBand / 2, center)
+        }
         menu?.takeIf { it.selected in items.indices }?.let { ScrubMenuPanel(it, items, rowHeight) }
     }
     if (showButtons) {
@@ -272,6 +305,23 @@ internal fun SideMenuHost(
             confirmButton = { TextButton(onClick = onDismissButtons) { Text("Cancel") } },
         )
     }
+}
+
+/** Decorative only: clicks, long presses and vertical drags still reach the real controls. */
+@Composable
+private fun BoxScope.SideGrip(side: String, x: Float, y: Float) {
+    val density = LocalDensity.current
+    val gripSize = 4.dp
+    val gripHeight = 40.dp
+    val left = with(density) { (x - gripSize.toPx() / 2).roundToInt() }
+    val top = with(density) { (y - gripHeight.toPx() / 2).roundToInt() }
+    Box(
+        modifier = Modifier.align(AbsoluteAlignment.TopLeft)
+            .absoluteOffset { IntOffset(left, top) }
+            .size(gripSize, gripHeight)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.84f), RoundedCornerShape(4.dp))
+            .testTag("side-grip-" + side),
+    )
 }
 
 @Composable

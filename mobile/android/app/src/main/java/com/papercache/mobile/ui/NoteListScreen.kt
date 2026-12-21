@@ -1,5 +1,6 @@
 package com.papercache.mobile.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
@@ -57,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -112,6 +115,13 @@ fun NoteListScreen(
     var focusSearch by remember { mutableStateOf(false) }
     val searchFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val leavingSearch: () -> Unit = {
+        keyboard?.hide()
+        focus.clearFocus()
+        vm.setSearchQuery("")
+    }
+    BackHandler(enabled = query.isNotEmpty() && !notebookKeyboardVisible(), onBack = leavingSearch)
     LaunchedEffect(focusSearch) {
         if (focusSearch) {
             // Wait for the accessible fallback dialog to release window focus.
@@ -127,7 +137,8 @@ fun NoteListScreen(
     SideMenuHost(
         actions = listOf(
             SideAction("new", "New note", Icons.Filled.Add, vm::createNote),
-            SideAction("search", "Search notes", Icons.Filled.Search) { focusSearch = true },
+            if (query.isEmpty()) SideAction("search", "Search notes", Icons.Filled.Search) { focusSearch = true }
+            else SideAction("clear-search", "Clear search", Icons.Filled.Clear, leavingSearch),
             SideAction("recovery", "Recovery drafts", Icons.Filled.Restore, onOpenRecovery),
             SideAction("trash", "Open Trash", Icons.Filled.Delete, onOpenTrash),
         ),
@@ -150,14 +161,21 @@ fun NoteListScreen(
                                 modifier = Modifier.size(24.dp),
                             )
                             Column {
-                            Text("PaperCache", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (isolatedPreview) {
-                                Text("SIDE MENU PREVIEW", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                Text("PaperCache", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (isolatedPreview) {
+                                    Text("SIDE MENU PREVIEW", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                }
                             }
-                        }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    navigationIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = leavingSearch) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back from search")
+                            }
+                        }
+                    },
                     actions = {
                         IconButton(onClick = { showMenu = true }) {
                             Icon(Icons.Filled.MoreVert, contentDescription = "Notebook actions")
@@ -211,7 +229,7 @@ fun NoteListScreen(
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = if (query.isNotEmpty()) {
-                        { IconButton(onClick = { vm.setSearchQuery("") }) {
+                        { IconButton(onClick = leavingSearch) {
                             Icon(Icons.Filled.Clear, contentDescription = "Clear search")
                         } }
                     } else null,
@@ -287,8 +305,9 @@ fun NoteListScreen(
                 ) {
                     Text("Swipe a note $back to read it, or tap to edit. Swipe $forward for actions and $back to close them.")
                     Text("On a page or title, swipe $forward for Preview. Swipe $back to edit, then again for the notebook.")
-                    Text("Side menu: pull inward from just inside either edge. Hold, slide up or down, then lift to choose. Return to the edge to cancel.")
-                    Text("For buttons instead, choose Side menu in the toolbar's More menu.")
+                    Text("Pull inward from a purple side grip. Keep your finger down, slide up or down, then lift to choose. Return to the edge to cancel.")
+                    Text("Back closes the keyboard first. When searching with the keyboard down, Back clears the search.")
+                    Text("For buttons, choose Side menu in the toolbar. Trash and Recovery share this menu; it cannot change or remove a note.")
                     Text("Use the title while selecting text or composing a word.")
                     Text("Swipe $back in Trash or Recovery drafts to return. No swipe deletes a note.")
                 }

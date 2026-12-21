@@ -43,6 +43,7 @@ import com.papercache.mobile.ui.NoteListScreen
 import com.papercache.mobile.ui.NoteViewModel
 import com.papercache.mobile.ui.RecoveryDraftsScreen
 import com.papercache.mobile.ui.TrashScreen
+import com.papercache.mobile.ui.notebookKeyboardVisible
 import com.papercache.mobile.ui.theme.PaperCacheTheme
 import com.papercache.mobile.util.NoteFiles
 import java.util.UUID
@@ -86,6 +87,9 @@ private fun Notebook(vm: NoteViewModel) {
     var bundleExportNoteId by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val resolver = LocalContext.current.contentResolver
+    val returnToNotebook: () -> Unit = { showTrash = false; showRecovery = false }
+    val openTrash: () -> Unit = { showRecovery = false; showTrash = true }
+    val openRecovery: () -> Unit = { showTrash = false; showRecovery = true }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importNote {
@@ -132,18 +136,14 @@ private fun Notebook(vm: NoteViewModel) {
                 notice.undoTrash?.let { vm.restore(it.noteId, it.epoch, fromUndo = true) }
                 if (notice.recoverDraft != null) {
                     vm.closeEditor()
-                    showTrash = false
-                    showRecovery = true
+                    openRecovery()
                 }
             }
         }
     }
 
-    BackHandler(enabled = editor != null || showTrash || showRecovery) {
-        if (editor != null) vm.closeEditor() else {
-            showTrash = false
-            showRecovery = false
-        }
+    BackHandler(enabled = !notebookKeyboardVisible() && (editor != null || showTrash || showRecovery)) {
+        if (editor != null) vm.closeEditor() else returnToNotebook()
     }
 
     val open = editor
@@ -165,18 +165,19 @@ private fun Notebook(vm: NoteViewModel) {
                 },
             )
         }
-        showTrash -> TrashScreen(vm, snackbar, onBack = { showTrash = false })
+        showTrash -> TrashScreen(vm, snackbar, onBack = returnToNotebook, onOpenRecovery = openRecovery)
         showRecovery -> RecoveryDraftsScreen(
             recoveries, savingRecoveries, snackbar,
-            onBack = { showRecovery = false },
+            onBack = returnToNotebook,
+            onOpenTrash = openTrash,
             onRetry = vm::reloadNotes,
             onSaveCopy = vm::saveRecoveryCopy,
         )
         else -> NoteListScreen(
             vm = vm,
             snackbar = snackbar,
-            onOpenTrash = { showTrash = true },
-            onOpenRecovery = { showRecovery = true },
+            onOpenTrash = openTrash,
+            onOpenRecovery = openRecovery,
             recoveryCount = recoveries.drafts.size,
             onImport = { importer.launch(arrayOf("text/markdown", "text/plain", "application/octet-stream")) },
             onImportBundle = { bundleImporter.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },

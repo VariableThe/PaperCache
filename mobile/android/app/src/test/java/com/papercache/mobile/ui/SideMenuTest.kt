@@ -18,6 +18,15 @@ class SideMenuTest {
         assertEquals(30f, MenuEdge.RIGHT.inward(-30f))
     }
 
+    @Test fun onlyTheVisibleCenterGripUsesTheWiderStartBand() {
+        val rail = activeRailWidth(y = 321f, centerY = 320f, halfGripHeight = 42f, narrow = 18f, wide = 36f)
+        assertEquals(36f, rail)
+        assertEquals(18f, activeRailWidth(y = 370f, centerY = 320f, halfGripHeight = 42f, narrow = 18f, wide = 36f))
+        assertEquals(MenuEdge.LEFT, menuEdgeAt(53f, 360f, 26f, 26f, rail))
+        assertNull(menuEdgeAt(53f, 360f, 26f, 26f, 18f))
+        assertNull(menuEdgeAt(10f, 360f, 26f, 26f, rail))
+    }
+
     @Test fun openingNearABarCannotLeaveTheEndOptionsUnreachable() {
         assertTrue(canScrubFrom(y = 320f, top = 16f, bottom = 360f, above = 2, below = 2, step = 20f))
         assertFalse(canScrubFrom(y = 321f, top = 16f, bottom = 360f, above = 2, below = 2, step = 20f))

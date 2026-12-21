@@ -35,6 +35,7 @@ class RecoveryDraftsScreenTest {
                         saving = emptySet(),
                         snackbar = remember { SnackbarHostState() },
                         onBack = {},
+                        onOpenTrash = {},
                         onRetry = { retryCount++ },
                         onSaveCopy = { saveRequested = it },
                     )

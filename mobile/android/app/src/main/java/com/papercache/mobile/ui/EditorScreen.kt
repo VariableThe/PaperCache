@@ -90,6 +90,7 @@ internal fun EditorScreen(
         else -> SwipeAction("Notes", vm::closeEditor)
     }
     val selecting = !preview && (!selection.collapsed || composition != null)
+    val bodySwipeEnabled = !selecting && !notebookKeyboardVisible()
     var rename by rememberSaveable { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showSideMenu by remember { mutableStateOf(false) }
@@ -186,8 +187,8 @@ internal fun EditorScreen(
                 HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 SwipeSurface(
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("note-page"),
-                    forward = if (selecting) null else forward,
-                    backward = if (selecting) null else backward,
+                    forward = if (bodySwipeEnabled) forward else null,
+                    backward = if (bodySwipeEnabled) backward else null,
                 ) {
                     if (preview) {
                         PreviewPage(

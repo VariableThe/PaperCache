@@ -8,6 +8,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -39,18 +40,20 @@ class SideMenuTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     }
 
-    private data class Stroke(val right: Boolean, val heightFraction: Float, val insets: Insets)
+    private data class Stroke(val right: Boolean, val heightFraction: Float, val insets: Insets, val wideGrip: Boolean)
 
-    private fun stroke(right: Boolean, heightFraction: Float = 0.5f) = Stroke(right, heightFraction, rule.runOnIdle {
+    private fun stroke(right: Boolean, heightFraction: Float = 0.5f, wideGrip: Boolean = false) = Stroke(right, heightFraction, rule.runOnIdle {
         ViewCompat.getRootWindowInsets(rule.activity.window.decorView)?.getInsets(
             WindowInsetsCompat.Type.systemGestures() or WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
         ) ?: Insets.NONE
-    })
+    }, wideGrip)
 
     // Recompute positions relative to the same host, accounting for tested device system insets.
     private fun TouchInjectionScope.start(stroke: Stroke): Offset {
         val inset = (if (stroke.right) stroke.insets.right else stroke.insets.left).toFloat()
-        val x = maxOf(inset, 16.dp.toPx()) + 10.dp.toPx()
+        // The wider coordinate is outside the old 18dp rail. It is valid
+        // only by the visible mid-screen grip, not above or below it.
+        val x = maxOf(inset, 16.dp.toPx()) + (if (stroke.wideGrip) 27.dp else 10.dp).toPx()
         return Offset(if (stroke.right) width - x else x, height * stroke.heightFraction)
     }
 
@@ -59,8 +62,12 @@ class SideMenuTest {
 
     private fun startPull(stroke: Stroke) {
         host.performTouchInput {
-            down(start(stroke))
-            moveTo(inside(stroke), delayMillis = 90)
+            val start = start(stroke)
+            down(start)
+            val direction = if (stroke.right) -1 else 1
+            for (distance in listOf(2, 5, 10, 20, 35, 56)) {
+                moveTo(start + Offset(direction * distance.dp.toPx(), 0f), delayMillis = 16)
+            }
         }
     }
 
@@ -186,6 +193,75 @@ class SideMenuTest {
         host.performTouchInput { up() }
         rule.onNodeWithText("Nothing to preview yet.").assertIsDisplayed()
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        newNote.assertIsDisplayed()
+    }
+
+    @Test
+    fun widenedGripsAndTapMenuAlsoNavigateTrashAndRecovery() {
+        rule.onNodeWithTag("side-grip-left").assertIsDisplayed()
+        rule.onNodeWithTag("side-grip-right").assertIsDisplayed()
+        val left = stroke(right = false, wideGrip = true)
+        startPull(left)
+        active.highlight("Cancel")
+        scrub(left, 82)
+        active.highlight("Open Trash")
+        host.performTouchInput { up() }
+        rule.onNodeWithTag("trash-page", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag("side-grip-right").assertIsDisplayed()
+
+        val right = stroke(right = true, wideGrip = true)
+        startPull(right)
+        scrub(right, 38)
+        active.highlight("Recovery drafts")
+        host.performTouchInput { up() }
+        rule.onNodeWithTag("recovery-page", useUnmergedTree = true).assertIsDisplayed()
+
+        rule.onNodeWithContentDescription("Side menu").performClick()
+        rule.onNodeWithTag("side-menu-action-notes").performClick()
+        newNote.assertIsDisplayed()
+    }
+
+    @Test
+    fun verticalScrollFromAGripKeepsReadingAndDoesNotOpenTheSideMenu() {
+        newNote.performClick()
+        waitFor("Preview")
+        editor.performTextInput((1..90).joinToString("\n") { "Scroll sample $it" })
+        rule.hideKeyboardForGestureTest()
+        rule.onNodeWithText("Preview").performClick()
+        waitFor("Scroll sample 1")
+        val origin = stroke(right = false, wideGrip = true)
+        host.performTouchInput {
+            down(start(origin))
+            for (step in 1..12) {
+                moveTo(start(origin) - Offset(0f, (step * 15).dp.toPx()), delayMillis = 16)
+            }
+            up()
+        }
+        active.assertDoesNotExist()
+        rule.onNodeWithText("Edit").assertIsDisplayed()
+        rule.onNodeWithText("Scroll sample 1").assertDoesNotExist()
+    }
+
+    @Test
+    fun searchUsesTheSameContextMenuAndBackClearsItsFilter() {
+        fun search() {
+            rule.onNode(hasSetTextAction()).performTextInput("unique absent search fixture")
+            waitFor("No matching notes.")
+            rule.hideKeyboardForGestureTest()
+        }
+
+        search()
+        val left = stroke(right = false, wideGrip = true)
+        startPull(left)
+        scrub(left, -38)
+        active.highlight("Clear search")
+        host.performTouchInput { up() }
+        rule.onNodeWithContentDescription("Back from search").assertDoesNotExist()
+        newNote.assertIsDisplayed()
+
+        search()
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithContentDescription("Back from search").assertDoesNotExist()
         newNote.assertIsDisplayed()
     }
 

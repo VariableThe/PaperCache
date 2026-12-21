@@ -20,8 +20,9 @@ The regular debug and release IDs are unchanged. Build the opt-in APK with `./gr
 
 ## Gestures
 
-- **Side menu:** Start a thumb just inside either side of the notebook or note page. Pull inward and keep holding; slide up or down from the entry point to highlight an item, then lift to choose it. Each changed highlight requests one system haptic tick. **Cancel** starts highlighted, and dragging back toward the starting edge dismisses the menu.
-- The very edge stays available for Android Back. For a small window, keyboard, active selection, or a different way to navigate, choose **Side menu** in either toolbar's More menu. The side menu can open Trash, but it cannot move, delete, or restore a note.
+- **Side menu:** Start on a purple grip just inside either side of the notebook, note page, Trash or Recovery drafts. Pull inward and keep holding. Slide up or down to highlight an item; lift to choose it. A changed highlight requests a haptic tick. **Cancel** starts selected; retreat toward the grip to cancel without leaving the screen.
+- The very edge stays available for Android Back. Opening a keyboard or selecting editor text hides the grips. Use **Side menu** from the toolbar (in the More menu on the notebook and editor) to tap the same actions. The menu can open Trash, but it cannot move, delete, or restore a note.
+- In search, Back first dismisses the keyboard and then clears the filter. Use the search Back button or select **Clear search** from the side menu with the keyboard down.
 
 - Swipe **right on a notebook row** to read it immediately. A tap opens the editor as before. Swipe left for actions and right to close them. You can also tap the row’s More button, then **Read**.
 - Swipe **left on the page or title** to preview Markdown. Swipe right to return to Edit, then right again to return to the notebook. A swipe will not close an editor showing a save failure or conflict.

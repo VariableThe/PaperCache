@@ -35,7 +35,10 @@ class NotebookGestureTest {
     private fun newNote(text: String) {
         rule.onNodeWithContentDescription("New note").performClick()
         waitFor("Preview")
-        if (text.isNotEmpty()) editor.performTextInput(text)
+        if (text.isNotEmpty()) {
+            editor.performTextInput(text)
+            rule.hideKeyboardForGestureTest()
+        }
     }
 
     // Start and finish inside the page, well away from the toolbar and system Back edges.
