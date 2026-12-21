@@ -28,7 +28,11 @@ jobs:
       - run: npm run build
       - name: Install isolated MCP dependencies
         run: npm --prefix mcp ci --ignore-scripts --no-audit --no-fund
-      - name: Build and test the read-only MCP server
+      - name: Bundle the MCP resource used by desktop installers
+        run: npm run build:mcp
+      - name: Test source and standalone MCP resource with both stdio protocols
+        env:
+          TEST_MCP_BUNDLE: '1'
         run: npm --prefix mcp test
       - name: Test starter notes in a temporary vault
         if: startsWith(matrix.os, 'ubuntu')

@@ -14,6 +14,7 @@ First of all, thank you for considering contributing to PaperCache!
    We strictly use `npm ci` to ensure reproducible builds.
    ```bash
    npm ci
+   npm --prefix mcp ci --ignore-scripts
    ```
 
 3. **Start the Tauri development server:**
