@@ -4,8 +4,8 @@
   "version": "0.6.2",
   "identifier": "com.variablethe.papercache",
   "build": {
-    "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build",
+    "beforeDevCommand": "npm run build:mcp && npm run dev",
+    "beforeBuildCommand": "npm run build:mcp && npm run build",
     "devUrl": "http://localhost:5173",
     "frontendDist": "../dist"
   },
@@ -37,7 +37,7 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["../notes/*"]
+    "resources": ["../notes/*", "mcp/papercache-mcp.cjs"]
   },
   "plugins": {
     "updater": {
