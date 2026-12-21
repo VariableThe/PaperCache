@@ -1,30 +1,38 @@
 package com.papercache.mobile
 
+import android.view.inputmethod.EditorInfo
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,6 +45,9 @@ class SideMenuTest {
     private val active get() = rule.onNodeWithTag("side-menu-active", useUnmergedTree = true)
     private val editor get() = rule.onNodeWithContentDescription("Markdown editor")
     private val newNote get() = rule.onNodeWithContentDescription("New note")
+    private val searchField get() = rule.onNode(hasSetTextAction())
+    private val searchBack get() = rule.onNodeWithContentDescription("Back from search")
+    private val searchFixture = "unique absent search fixture"
 
     private fun waitFor(text: String) {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
@@ -279,34 +290,168 @@ class SideMenuTest {
         rule.onNodeWithText("Scroll sample 1").assertDoesNotExist()
     }
 
+    private data class ImeState(val visible: Boolean?, val bottomPx: Int?, val windowFocused: Boolean) {
+        val hidden get() = visible == false && bottomPx == 0
+    }
+
+    private data class SearchState(val ime: ImeState, val fieldFocused: Boolean?, val left: Rect?, val right: Rect?) {
+        val ready get() = ime.hidden && ime.windowFocused && fieldFocused == false &&
+            left?.isEmpty == false && right?.isEmpty == false
+
+        fun summary(): String {
+            fun size(rect: Rect?) = rect?.let { it.width.toInt().toString() + "x" + it.height.toInt() } ?: "absent"
+            val leftSize = size(left)
+            val rightSize = size(right)
+            return "ime=$ime, fieldFocused=$fieldFocused, gripSizesPx=$leftSize/$rightSize"
+        }
+    }
+
+    private fun imeState() = rule.runOnIdle {
+        val decor = rule.activity.window.decorView
+        val insets = ViewCompat.getRootWindowInsets(decor)
+        val ime = WindowInsetsCompat.Type.ime()
+        ImeState(insets?.isVisible(ime), insets?.getInsets(ime)?.bottom, decor.hasWindowFocus())
+    }
+
+    private fun fieldHasFocus() = rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes()
+        .singleOrNull()?.config?.getOrNull(SemanticsProperties.Focused)
+
+    private fun searchState(): SearchState {
+        fun bounds(side: String) = rule.onAllNodesWithTag("side-grip-" + side).fetchSemanticsNodes()
+            .singleOrNull()?.boundsInRoot
+        return SearchState(imeState(), fieldHasFocus(), bounds("left"), bounds("right"))
+    }
+
+    private fun awaitSearchGrips(phase: String): SearchState {
+        var previous: SearchState? = null
+        var previousFrame: Long? = null
+        try {
+            rule.waitUntil(5_000) {
+                val now = searchState()
+                val frame = rule.mainClock.currentTime
+                // Two distinct frames, with unchanged measured handle bounds
+                // while the Android IME is hidden and Compose focus is cleared.
+                val stable = now.ready && now == previous && frame != previousFrame
+                previous = now
+                previousFrame = frame
+                stable
+            }
+        } catch (failure: ComposeTimeoutException) {
+            val observed = previous?.summary() ?: "no measured state"
+            throw AssertionError("Search was not gesture-ready at $phase: $observed", failure)
+        }
+        return checkNotNull(previous)
+    }
+
+    private fun assertSearchText(value: String) {
+        searchField.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(value)))
+    }
+
+    private fun assertFilterActive() {
+        waitFor("No matching notes.")
+        searchBack.assertIsDisplayed()
+        assertSearchText(searchFixture)
+    }
+
+    private fun seedSearchWithoutIme() {
+        searchField.assertIsNotFocused().performSemanticsAction(SemanticsActions.SetText) {
+            assertTrue("Search field did not accept the synthetic filter", it(AnnotatedString(searchFixture)))
+        }
+        assertFilterActive()
+    }
+
+    private fun assertSearchScrubClearsFilter(phase: String, before: SearchState) {
+        val left = stroke(right = false)
+        var held: SearchState? = null
+        try {
+            startPull(left)
+            active.highlight("Cancel")
+            held = searchState()
+            scrub(left, -38)
+            active.highlight("Clear search")
+            searchBack.assertIsDisplayed() // Highlighting alone must not clear the filter.
+            host.performTouchInput { up() }
+            active.assertDoesNotExist()
+            searchBack.assertDoesNotExist()
+            assertSearchText("")
+            newNote.assertIsDisplayed()
+        } catch (failure: AssertionError) {
+            // Synthetic fixture diagnostics only: no query text, note data, or touch points.
+            val now = runCatching { searchState() }.getOrNull()
+            val overlay = runCatching {
+                rule.onAllNodesWithTag("side-menu-active", useUnmergedTree = true).fetchSemanticsNodes().size
+            }.getOrNull()
+            val baseline = before.summary()
+            val atCancel = held?.summary()
+            val atFailure = now?.summary()
+            val moved = now?.let { it.left != before.left || it.right != before.right }
+            throw AssertionError(
+                "Search pull at $phase; before=[$baseline], Cancel=[$atCancel], " +
+                    "failure=[$atFailure], gripBoundsChanged=$moved, overlayNodes=$overlay",
+                failure,
+            )
+        }
+    }
+
     @Test
     fun searchUsesTheSameContextMenuAndBackClearsItsFilter() {
-        fun search() {
-            val field = rule.onNode(hasSetTextAction())
-            field.performTextInput("unique absent search fixture")
-            waitFor("No matching notes.")
-            // Done leaves the filter active but returns touch and focus to the notebook.
-            field.performImeAction()
-            rule.awaitSideGrip()
-        }
+        // SetText on an unfocused field still drives the real ViewModel/Room
+        // filter, without issuing a platform show-IME request.
+        seedSearchWithoutIme()
+        val before = awaitSearchGrips("unfocused filter")
+        assertSearchScrubClearsFilter("unfocused filter", before)
 
-        search()
-        val left = stroke(right = false)
-        startPull(left)
-        active.highlight("Cancel")
-        scrub(left, -38)
-        active.highlight("Clear search")
-        host.performTouchInput { up() }
-        rule.onNodeWithContentDescription("Back from search").assertDoesNotExist()
-        newNote.assertIsDisplayed()
-
-        search()
+        seedSearchWithoutIme()
+        awaitSearchGrips("before notebook Back")
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         rule.waitUntil(5_000) {
             rule.onAllNodesWithContentDescription("Back from search").fetchSemanticsNodes().isEmpty()
         }
-        rule.onNodeWithContentDescription("Back from search").assertDoesNotExist()
+        searchBack.assertDoesNotExist()
+        assertSearchText("")
         newNote.assertIsDisplayed()
+    }
+
+    @Test
+    fun androidEditorDoneDismissesVisibleImeAndReturnsSearchGestures() {
+        // Exercise the real Android keyboard and editor protocol, not a
+        // particular IME app's soft-key drawing or Compose's test IME callback.
+        searchField.assertIsNotFocused().performTouchInput { click(center) }
+        try {
+            rule.waitUntil(5_000) { fieldHasFocus() == true && imeState().visible == true }
+        } catch (failure: ComposeTimeoutException) {
+            val observed = searchState().summary()
+            throw AssertionError("Android keyboard was not observed after focusing Search: $observed", failure)
+        }
+
+        val info = EditorInfo()
+        val connection = rule.runOnIdle {
+            val focused = checkNotNull(rule.activity.currentFocus) { "The platform has no focused editor view" }
+            checkNotNull(focused.onCreateInputConnection(info)) { "The focused Search has no Android input connection" }
+        }
+        try {
+            rule.runOnIdle {
+                assertEquals("Search did not advertise Done", EditorInfo.IME_ACTION_DONE, info.imeOptions and EditorInfo.IME_MASK_ACTION)
+                assertTrue("The Android input connection rejected text", connection.commitText(searchFixture, 1))
+            }
+            assertFilterActive()
+            val beforeDone = searchState()
+            assertTrue("Need a focused field and visible Android IME: " + beforeDone.summary(),
+                beforeDone.fieldFocused == true && beforeDone.ime.visible == true)
+            rule.onNodeWithTag("side-grip-left").assertDoesNotExist()
+            rule.onNodeWithTag("side-grip-right").assertDoesNotExist()
+            rule.runOnIdle {
+                assertTrue("The Android editor rejected Done", connection.performEditorAction(EditorInfo.IME_ACTION_DONE))
+            }
+
+            // No test code hides the keyboard. Done has to dismiss it, clear
+            // focus, retain the query, and restore the same working handles.
+            val afterDone = awaitSearchGrips("Android editor Done")
+            assertFilterActive()
+            assertSearchScrubClearsFilter("after Android editor Done", afterDone)
+        } finally {
+            rule.runOnIdle { connection.closeConnection() }
+        }
     }
 
     @Test
