@@ -1,7 +1,7 @@
 name: Android preview
 on:
   pull_request:
-    branches: [main, feat/android-notebook-preview, feat/android-desktop-brand-and-gestures]
+    branches: [main, feat/android-notebook-preview, feat/android-desktop-brand-and-gestures, feat/android-note-exchange-pilot]
     paths:
       - 'mobile/android/**'
       - 'sync/**'

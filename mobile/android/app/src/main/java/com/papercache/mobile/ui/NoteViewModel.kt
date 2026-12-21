@@ -48,6 +48,7 @@ internal data class EditorState(
     val base: EditableSnapshot,
     val save: SaveState = SaveState.SAVED,
     val busy: Boolean = false,
+    val startInPreview: Boolean = false,
 ) {
     fun draft() = EditorDraft(content, path, base)
 }
@@ -144,7 +145,7 @@ class NoteViewModel internal constructor(
     fun reloadNotes() { refresh.value++ }
     fun flushEdits() = autosave.flush()
 
-    fun openNote(noteId: String) {
+    fun openNote(noteId: String, startInPreview: Boolean = false) {
         if (_editor.value?.busy == true || applyingBundleNote == noteId) return
         val request = ++openRequest
         val beforeRead = autosave.latest(noteId)
@@ -162,6 +163,7 @@ class NoteViewModel internal constructor(
                             _editor.value = EditorState(
                                 noteId, row?.path ?: pending.path, pending.content, pending.base,
                                 if (stale) SaveState.CONFLICT else SaveState.SAVING,
+                                startInPreview = startInPreview && !stale,
                             )
                         }
                         row != null && !row.deleted -> {
@@ -173,6 +175,7 @@ class NoteViewModel internal constructor(
                             _editor.value = EditorState(
                                 noteId, row.path, completed?.content ?: row.content,
                                 completed?.base ?: EditableSnapshot(row.stamp),
+                                startInPreview = startInPreview,
                             )
                         }
                     }
@@ -196,8 +199,13 @@ class NoteViewModel internal constructor(
         autosave.schedule(current.noteId, EditorDraft(content, current.path, current.base))
     }
 
-    fun togglePreviewTask(index: Int, source: String) {
-        _editor.value?.let { onEditorChange(toggleTask(it.content, index, source)) }
+    fun togglePreviewTask(index: Int, source: String): String? {
+        val current = _editor.value ?: return null
+        if (current.busy || current.save == SaveState.CONFLICT) return null
+        val updated = toggleTask(current.content, index, source)
+        if (updated == current.content) return null
+        onEditorChange(updated)
+        return updated
     }
 
     fun createNote() = createFrom("Could not create note.") { id ->

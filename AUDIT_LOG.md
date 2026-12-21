@@ -2,6 +2,13 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-21 (Android: page and notebook gestures)
+**Change:** Add one-finger navigation on full note pages and the Trash and Recovery drafts screens. Open Preview directly from a notebook row. Show the action during a swipe and add a short guide to Notebook actions.
+
+**Details/Why:** A title-only swipe missed the area where people read and edit. Page swipes yield to vertical scrolling, selection and composing text. A drag must finish in the intended direction; no gesture confirms a destructive action or a transfer. Exercise these paths in the Android emulator on the existing note-exchange preview stack.
+
+**Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (Android: durable recovery drafts)
 **Change:** Show parked conflict drafts under Recovery drafts and store them in the private Android database. Recovery makes a new note only on an explicit request.
 

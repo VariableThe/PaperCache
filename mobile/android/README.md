@@ -14,9 +14,11 @@ The **Android preview** GitHub Actions run produces `papercache-android-preview`
 
 ## Gestures
 
-- Swipe left across a note's **title** to Preview and right to return to Edit. The editor and preview body still support scrolling and text selection.
-- Swipe left across a **notebook row** to reveal actions, and right to close them. A swipe never moves a note to Trash.
-- Use **Preview**, **Edit** and a row's **More actions** button if you prefer tapping or use TalkBack or a keyboard. Directions mirror in right-to-left layouts; Android still handles back gestures at the edges.
+- Swipe **right on a notebook row** to read it immediately. A tap opens the editor as before. Swipe left for actions and right to close them. You can also tap the row’s More button, then **Read**.
+- Swipe **left on the page or title** to preview Markdown. Swipe right to return to Edit, then right again to return to the notebook. A swipe will not close an editor showing a save failure or conflict.
+- Swipe right anywhere on the Trash or Recovery drafts page to return. No gesture deletes, restores or exchanges a note.
+- Use one finger and start inside the screen. A label shows the destination as you drag. Reverse before lifting to cancel. Vertical scrolling, long presses, active text selections and composing text take priority; the title still works for switching modes while selecting text.
+- Directions mirror in right-to-left layouts. Android keeps its normal Back gesture. Buttons remain available for TalkBack, keyboard and tap navigation. See **Notebook actions → Gestures** for a quick guide.
 
 ## Manual note exchange
 

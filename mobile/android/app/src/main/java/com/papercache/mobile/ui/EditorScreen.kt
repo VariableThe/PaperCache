@@ -2,7 +2,6 @@ package com.papercache.mobile.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -49,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,7 +71,23 @@ internal fun EditorScreen(
     onExport: () -> Unit,
     onExportBundle: () -> Unit,
 ) {
-    var preview by rememberSaveable { mutableStateOf(false) }
+    var preview by rememberSaveable { mutableStateOf(note.startInPreview) }
+    val previewScroll = rememberLazyListState()
+    // Keep cursor and composition metadata, never another copy of the draft.
+    var selection by remember { mutableStateOf(TextRange.Zero) }
+    var composition by remember { mutableStateOf<TextRange?>(null) }
+    val switchMode = {
+        composition = null
+        preview = !preview
+    }
+    val forward = if (!preview && !note.busy) SwipeAction("Preview", switchMode) else null
+    val backward = when {
+        note.busy -> null
+        preview -> SwipeAction("Edit", switchMode)
+        note.save == SaveState.FAILED || note.save == SaveState.CONFLICT -> null
+        else -> SwipeAction("Notes", vm::closeEditor)
+    }
+    val selecting = !preview && (!selection.collapsed || composition != null)
     var rename by rememberSaveable { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     val folder = note.path.substringBeforeLast('/', "")
@@ -79,10 +98,10 @@ internal fun EditorScreen(
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
-                    Box(
-                        Modifier.fillMaxWidth()
-                            .testTag("editor-title-swipe")
-                            .paperSwipe(onForward = { preview = true }, onBackward = { preview = false }),
+                    SwipeSurface(
+                        modifier = Modifier.fillMaxWidth().testTag("editor-title-swipe"),
+                        forward = forward,
+                        backward = backward,
                     ) {
                         Text(note.path.substringAfterLast('/').removeSuffix(".md"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -93,7 +112,7 @@ internal fun EditorScreen(
                     }
                 },
                 actions = {
-                    TextButton(onClick = { preview = !preview }) { Text(if (preview) "Edit" else "Preview") }
+                    TextButton(onClick = switchMode) { Text(if (preview) "Edit" else "Preview") }
                     IconButton(onClick = { showMenu = true }, enabled = !note.busy) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "Note actions")
                     }
@@ -146,24 +165,40 @@ internal fun EditorScreen(
                 ) { Text("Save draft as copy") }
             }
             HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            val page = Modifier.weight(1f).fillMaxWidth()
-            if (preview) {
-                PreviewPage(note.content, !note.busy && note.save != SaveState.CONFLICT, page, onToggle = vm::togglePreviewTask)
-            } else {
-                OutlinedTextField(
-                    value = note.content,
-                    onValueChange = vm::onEditorChange,
-                    readOnly = note.busy || note.save == SaveState.CONFLICT,
-                    modifier = page.padding(horizontal = 5.dp).semantics { contentDescription = "Markdown editor" },
-                    placeholder = { Text("Start writing…") },
-                    textStyle = MaterialTheme.typography.bodyLarge,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                    ),
-                )
+            SwipeSurface(
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("note-page"),
+                forward = if (selecting) null else forward,
+                backward = if (selecting) null else backward,
+            ) {
+                if (preview) {
+                    PreviewPage(
+                        note.content, !note.busy && note.save != SaveState.CONFLICT,
+                        previewScroll,
+                    ) { index, source ->
+                        vm.togglePreviewTask(index, source)?.let { updated ->
+                            selection = selection.afterTaskToggle(note.content, updated)
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = TextFieldValue(note.content, selection, composition),
+                        onValueChange = { value ->
+                            selection = value.selection
+                            composition = value.composition
+                            vm.onEditorChange(value.text)
+                        },
+                        readOnly = note.busy || note.save == SaveState.CONFLICT,
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 5.dp).semantics { contentDescription = "Markdown editor" },
+                        placeholder = { Text("Start writing…") },
+                        textStyle = MaterialTheme.typography.bodyLarge,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -190,8 +225,18 @@ internal fun EditorScreen(
     }
 }
 
+// Task toggles replace one checkbox character or insert/remove one token suffix.
+private fun TextRange.afterTaskToggle(before: String, after: String): TextRange {
+    val delta = after.length - before.length
+    if (delta == 0) return this
+    var marker = 0
+    while (marker < minOf(before.length, after.length) && before[marker] == after[marker]) marker++
+    fun shift(offset: Int) = if (offset < marker) offset else maxOf(marker, offset + delta)
+    return TextRange(shift(start), shift(end))
+}
+
 @Composable
-private fun PreviewPage(content: String, enabled: Boolean, modifier: Modifier, onToggle: (Int, String) -> Unit) {
+private fun PreviewPage(content: String, enabled: Boolean, scroll: LazyListState, onToggle: (Int, String) -> Unit) {
     var lines by remember(content) { mutableStateOf<List<PreviewLine>>(emptyList()) }
     LaunchedEffect(content) {
         lines = withContext(Dispatchers.Default) { previewLines(content) }
@@ -200,8 +245,10 @@ private fun PreviewPage(content: String, enabled: Boolean, modifier: Modifier, o
         NotebookMessage("Nothing to preview yet.")
         return
     }
+    // Measuring an empty list during a reparse would reset the saved scroll position.
+    if (lines.isEmpty()) return
     SelectionContainer {
-        LazyColumn(modifier, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)) {
             itemsIndexed(lines) { index, line ->
                 when (line.kind) {
                     BlockKind.SPACE -> Spacer(Modifier.height(10.dp))

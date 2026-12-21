@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.papercache.mobile.data.RecoveryDraft
@@ -46,6 +47,7 @@ internal fun RecoveryDraftsScreen(
     onSaveCopy: (String) -> Unit,
 ) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val dialogItem = state.drafts.firstOrNull { it.draftId == selected }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -60,50 +62,55 @@ internal fun RecoveryDraftsScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            if (state.drafts.isEmpty()) {
-                if (state.unavailable) {
-                    NotebookMessage("Could not load saved recovery drafts.", "Retry", onRetry)
-                } else {
-                    NotebookMessage("No drafts to recover.")
-                }
-            } else {
-                if (state.unavailable) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "Could not load saved recovery drafts.",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        TextButton(onClick = onRetry) { Text("Retry") }
+        SwipeSurface(
+            modifier = Modifier.padding(padding).fillMaxSize().testTag("recovery-page"),
+            backward = if (dialogItem == null) SwipeAction("Notes", onBack) else null,
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                if (state.drafts.isEmpty()) {
+                    if (state.unavailable) {
+                        NotebookMessage("Could not load saved recovery drafts.", "Retry", onRetry)
+                    } else {
+                        NotebookMessage("No drafts to recover.")
                     }
-                }
-                LazyColumn(Modifier.weight(1f)) {
-                    items(state.drafts, key = RecoveryDraft::draftId) { draft ->
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
-                            headlineContent = { Text(draft.path, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = {
-                                Text(draft.excerpt(160), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            },
-                            trailingContent = {
-                                TextButton(
-                                    onClick = { selected = draft.draftId },
-                                    enabled = draft.draftId !in saving,
-                                ) { Text("Review") }
-                            },
-                        )
-                        HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                } else {
+                    if (state.unavailable) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Could not load saved recovery drafts.",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            TextButton(onClick = onRetry) { Text("Retry") }
+                        }
+                    }
+                    LazyColumn(Modifier.weight(1f)) {
+                        items(state.drafts, key = RecoveryDraft::draftId) { draft ->
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
+                                headlineContent = { Text(draft.path, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                supportingContent = {
+                                    Text(draft.excerpt(160), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                },
+                                trailingContent = {
+                                    TextButton(
+                                        onClick = { selected = draft.draftId },
+                                        enabled = draft.draftId !in saving,
+                                    ) { Text("Review") }
+                                },
+                            )
+                            HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        }
                     }
                 }
             }
         }
     }
 
-    state.drafts.firstOrNull { it.draftId == selected }?.let { draft ->
+    dialogItem?.let { draft ->
         AlertDialog(
             onDismissRequest = { selected = null },
             title = { Text("Save draft as a copy?") },

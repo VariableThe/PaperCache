@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,6 +43,7 @@ fun TrashScreen(vm: NoteViewModel, snackbar: SnackbarHostState, onBack: () -> Un
     val trash by vm.trashedNotes.collectAsStateWithLifecycle()
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteEpoch by rememberSaveable { mutableStateOf<Long?>(null) }
+    val dialogItem = trash.notes.firstOrNull { it.noteId == deleteId && it.writeEpoch == deleteEpoch }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -56,34 +58,39 @@ fun TrashScreen(vm: NoteViewModel, snackbar: SnackbarHostState, onBack: () -> Un
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            when {
-                trash.loading -> NotebookMessage("Opening Trash…")
-                trash.failed -> NotebookMessage("Could not open Trash.", "Retry", vm::reloadNotes)
-                trash.notes.isEmpty() -> NotebookMessage("Trash is empty.")
-                else -> LazyColumn {
-                    items(trash.notes, key = Note::noteId) { note ->
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
-                            headlineContent = { Text(note.path, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            trailingContent = {
-                                Row {
-                                    IconButton(onClick = { vm.restore(note.noteId, note.writeEpoch) }) {
-                                        Icon(Icons.Filled.Restore, contentDescription = "Restore note")
+        SwipeSurface(
+            modifier = Modifier.padding(padding).fillMaxSize().testTag("trash-page"),
+            backward = if (dialogItem == null) SwipeAction("Notes", onBack) else null,
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                when {
+                    trash.loading -> NotebookMessage("Opening Trash…")
+                    trash.failed -> NotebookMessage("Could not open Trash.", "Retry", vm::reloadNotes)
+                    trash.notes.isEmpty() -> NotebookMessage("Trash is empty.")
+                    else -> LazyColumn {
+                        items(trash.notes, key = Note::noteId) { note ->
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
+                                headlineContent = { Text(note.path, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                trailingContent = {
+                                    Row {
+                                        IconButton(onClick = { vm.restore(note.noteId, note.writeEpoch) }) {
+                                            Icon(Icons.Filled.Restore, contentDescription = "Restore note")
+                                        }
+                                        IconButton(onClick = { deleteId = note.noteId; deleteEpoch = note.writeEpoch }) {
+                                            Icon(Icons.Filled.DeleteForever, contentDescription = "Delete note forever")
+                                        }
                                     }
-                                    IconButton(onClick = { deleteId = note.noteId; deleteEpoch = note.writeEpoch }) {
-                                        Icon(Icons.Filled.DeleteForever, contentDescription = "Delete note forever")
-                                    }
-                                }
-                            },
-                        )
-                        HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                                },
+                            )
+                            HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        }
                     }
                 }
             }
         }
     }
-    trash.notes.firstOrNull { it.noteId == deleteId && it.writeEpoch == deleteEpoch }?.let { note ->
+    dialogItem?.let { note ->
         AlertDialog(
             onDismissRequest = { deleteId = null },
             title = { Text("Delete this note forever?") },

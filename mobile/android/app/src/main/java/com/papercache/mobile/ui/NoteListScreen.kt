@@ -14,12 +14,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,9 +49,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.papercache.mobile.R
@@ -69,6 +74,7 @@ fun NoteListScreen(
     val query by vm.searchQuery.collectAsStateWithLifecycle()
     val results by vm.searchResults.collectAsStateWithLifecycle()
     var showMenu by remember { mutableStateOf(false) }
+    var showGestures by rememberSaveable { mutableStateOf(false) }
     var openActionsId by rememberSaveable { mutableStateOf<String?>(null) }
 
     Scaffold(
@@ -109,6 +115,10 @@ fun NoteListScreen(
                         DropdownMenuItem(text = { Text("Trash") }, onClick = {
                             showMenu = false
                             onOpenTrash()
+                        })
+                        DropdownMenuItem(text = { Text("Gestures") }, onClick = {
+                            showMenu = false
+                            showGestures = true
                         })
                     }
                 },
@@ -175,6 +185,10 @@ fun NoteListScreen(
                                 openActionsId = null
                                 vm.openNote(note.noteId)
                             },
+                            onRead = {
+                                openActionsId = null
+                                vm.openNote(note.noteId, startInPreview = true)
+                            },
                             onTrash = {
                                 openActionsId = null
                                 vm.moveToTrash(note.noteId, note.stamp)
@@ -186,6 +200,27 @@ fun NoteListScreen(
             }
         }
     }
+    if (showGestures) {
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val forward = if (rtl) "right" else "left"
+        val back = if (rtl) "left" else "right"
+        AlertDialog(
+            onDismissRequest = { showGestures = false },
+            title = { Text("Gestures") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Swipe a note $back to read it, or tap to edit. Swipe $forward for actions and $back to close them.")
+                    Text("On a page or title, swipe $forward for Preview. Swipe $back to edit, then again for the notebook.")
+                    Text("Use the title while selecting text or composing a word.")
+                    Text("Swipe $back in Trash or Recovery drafts to return. No swipe deletes a note.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { showGestures = false }) { Text("Got it") } },
+        )
+    }
 }
 
 @Composable
@@ -195,50 +230,56 @@ private fun NoteRow(
     onShowActions: () -> Unit,
     onHideActions: () -> Unit,
     onOpen: () -> Unit,
+    onRead: () -> Unit,
     onTrash: () -> Unit,
 ) {
     val title = note.path.substringAfterLast('/').removeSuffix(".md")
-    Column(Modifier.padding(horizontal = 6.dp)) {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
-            headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            supportingContent = {
-                Column {
-                    val folder = note.path.substringBeforeLast('/', "")
-                    if (folder.isNotEmpty()) Text(
-                        folder, style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        note.content.lineSequence().firstOrNull { it.isNotBlank() }?.take(200) ?: "Empty note",
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    val tags = remember(note.content) { TAG_REGEX.findAll(note.content).map { it.value }.distinct().take(3).toList() }
-                    if (tags.isNotEmpty()) Text(
-                        tags.joinToString("  "), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            trailingContent = {
-                IconButton(onClick = if (showActions) onHideActions else onShowActions) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = if (showActions) "Hide actions for $title" else "Show actions for $title")
-                }
-            },
-            modifier = Modifier.testTag("note-row")
-                .paperSwipe(onForward = onShowActions, onBackward = onHideActions)
-                .clickable(onClick = onOpen),
-        )
-        AnimatedVisibility(visible = showActions) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onHideActions) { Text("Close") }
-                TextButton(onClick = onTrash) {
-                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Text("Move to Trash", Modifier.padding(start = 6.dp))
+    SwipeSurface(
+        modifier = Modifier.padding(horizontal = 6.dp),
+        forward = if (showActions) null else SwipeAction("Actions", onShowActions),
+        backward = if (showActions) SwipeAction("Close", onHideActions) else SwipeAction("Read", onRead),
+    ) {
+        Column {
+            ListItem(
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
+                headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = {
+                    Column {
+                        val folder = note.path.substringBeforeLast('/', "")
+                        if (folder.isNotEmpty()) Text(
+                            folder, style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            note.content.lineSequence().firstOrNull { it.isNotBlank() }?.take(200) ?: "Empty note",
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        val tags = remember(note.content) { TAG_REGEX.findAll(note.content).map { it.value }.distinct().take(3).toList() }
+                        if (tags.isNotEmpty()) Text(
+                            tags.joinToString("  "), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                trailingContent = {
+                    IconButton(onClick = if (showActions) onHideActions else onShowActions) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = if (showActions) "Hide actions for $title" else "Show actions for $title")
+                    }
+                },
+                modifier = Modifier.testTag("note-row").clickable(onClick = onOpen),
+            )
+            AnimatedVisibility(visible = showActions) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onRead) { Text("Read") }
+                    TextButton(onClick = onHideActions) { Text("Close") }
+                    TextButton(onClick = onTrash) {
+                        Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Text("Move to Trash", Modifier.padding(start = 6.dp))
+                    }
                 }
             }
         }
