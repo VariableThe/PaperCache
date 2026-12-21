@@ -98,6 +98,22 @@ describe('Notebook lifecycle', () => {
     expect(getVersion).toHaveBeenCalledOnce()
   })
 
+  it('discards a title draft when a shortcut opens a different note at the same index', async () => {
+    vi.mocked(window.electronAPI.getNotes).mockResolvedValueOnce([a])
+    render(<App />)
+    fireEvent.click(await screen.findByTitle('Click to rename'))
+    const field = screen.getByDisplayValue(a.id)
+    fireEvent.change(field, { target: { value: 'old draft' } })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: 'n', ctrlKey: true })
+    })
+    expect(screen.queryByDisplayValue('old draft')).not.toBeInTheDocument()
+    expect(screen.getByTitle('Click to rename')).toHaveTextContent('New Note')
+    expect(window.electronAPI.renameNote).not.toHaveBeenCalled()
+    expect(window.electronAPI.saveNote).toHaveBeenCalledExactlyOnceWith(expect.any(String), '')
+    expect(useAppStore.getState().notes[1]).toEqual(a)
+  })
+
   it('reserves distinct names for rapid creates without replacing an existing note', async () => {
     const stamp = 1700000000000
     const existing = { ...a, id: stamp + '.md' }

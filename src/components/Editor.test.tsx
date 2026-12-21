@@ -157,6 +157,29 @@ describe('Editor autosave', () => {
     expect(saveNote()).not.toHaveBeenCalledWith('beta.md', expect.anything())
   })
 
+  it('never overwrites typing with the delayed first title of an empty note', async () => {
+    const blank = { ...fresh, id: '1234.md' }
+    setNotes([blank])
+    const { files, write } = mockDisk()
+    const pending = pauseOperation(write)
+    saveNote().mockImplementationOnce(pending.run)
+    const ref = renderEditor(true)
+    fireEvent.click(screen.getByTitle('Click to rename'))
+    const input = screen.getByDisplayValue('New Note')
+    fireEvent.change(input, { target: { value: 'Plans' } })
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'Enter' })
+    })
+    expect(saveNote()).toHaveBeenCalledWith(blank.id, 'Plans\n\n')
+    expect(screen.getByRole('textbox')).toHaveTextContent('Plans')
+    type(ref, 'Plans\n\n'.length, 'book a train')
+    await act(async () => vi.advanceTimersByTime(500))
+    expect(saveNote()).toHaveBeenCalledTimes(1)
+    await act(async () => pending.release())
+    expect(files.get(blank.id)).toBe('Plans\n\nbook a train')
+    expect(useAppStore.getState().notes[0]?.content).toBe(files.get(blank.id))
+  })
+
   it('moves the latest on-disk content when renamed before the debounce', async () => {
     const { files } = mockDisk()
     const ref = renderEditor(true)
