@@ -1,7 +1,11 @@
 package com.papercache.mobile
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
@@ -93,9 +97,14 @@ class NotebookGestureTest {
     fun selectionAndCancelledOrReversedDragsDoNotNavigate() {
         newNote("Preserve selection")
         editor.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 8, false) }
+        rule.hideKeyboardForGestureTest()
+        editor.assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(0, 8)))
         page.drag(0.78f, 0.22f)
         editor.assertIsDisplayed()
         editor.performSemanticsAction(SemanticsActions.SetSelection) { it(8, 8, false) }
+        rule.hideKeyboardForGestureTest()
+        editor.assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(8)))
+        rule.awaitSideGrip()
         page.performTouchInput {
             down(percentOffset(0.8f, 0.6f))
             moveTo(percentOffset(0.3f, 0.6f))
@@ -117,6 +126,9 @@ class NotebookGestureTest {
             up(0)
         }
         editor.assertIsDisplayed()
+        // A press that was handled as text input may show the IME again.
+        rule.hideKeyboardForGestureTest()
+        rule.awaitSideGrip()
         page.drag(0.78f, 0.22f)
         rule.onNodeWithText("Edit").assertIsDisplayed()
     }

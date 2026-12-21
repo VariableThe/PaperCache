@@ -41,7 +41,9 @@ class SideMenuTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     }
 
-    private data class Stroke(val right: Boolean, val heightFraction: Float, val insets: Insets, val wideGrip: Boolean)
+    private data class Stroke(
+        val right: Boolean, val heightFraction: Float, val insets: Insets, val wideGrip: Boolean, val gripCenter: Offset? = null,
+    )
 
     private fun stroke(right: Boolean, heightFraction: Float = 0.5f, wideGrip: Boolean = false) = Stroke(right, heightFraction, rule.runOnIdle {
         ViewCompat.getRootWindowInsets(rule.activity.window.decorView)?.getInsets(
@@ -49,8 +51,16 @@ class SideMenuTest {
         ) ?: Insets.NONE
     }, wideGrip)
 
+    private fun strokeOnVisibleGrip(right: Boolean): Stroke {
+        val side = if (right) "right" else "left"
+        rule.awaitSideGrip(side)
+        val grip = rule.onNodeWithTag("side-grip-" + side).fetchSemanticsNode().boundsInRoot.center
+        return stroke(right).copy(gripCenter = grip - host.fetchSemanticsNode().boundsInRoot.topLeft)
+    }
+
     // Recompute positions relative to the same host, accounting for tested device system insets.
     private fun TouchInjectionScope.start(stroke: Stroke): Offset {
+        stroke.gripCenter?.let { return it }
         val inset = (if (stroke.right) stroke.insets.right else stroke.insets.left).toFloat()
         // The wider coordinate is outside the old 18dp rail. It is valid
         // only by the visible mid-screen grip, not above or below it.
@@ -252,8 +262,9 @@ class SideMenuTest {
         }
 
         search()
-        val left = stroke(right = false, wideGrip = true)
+        val left = strokeOnVisibleGrip(right = false)
         startPull(left)
+        active.highlight("Cancel")
         scrub(left, -38)
         active.highlight("Clear search")
         host.performTouchInput { up() }
