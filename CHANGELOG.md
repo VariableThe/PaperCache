@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Desktop note titles:** Clicking away without editing no longer changes a note. Switching notes cancels an unfinished rename. Typing while the first title saves no longer loses text, and save errors are visible.
+- Long titles stay on one line. You can focus the title with the keyboard and confirm a composed character without submitting the rename.
+
 ## [v0.6.2] - 2026-12-21
 
 ### Added

@@ -9,6 +9,13 @@ This log tracks all significant changes, updates, and versions in the PaperCache
 
 **Files changed:** `package.json`, `package-lock.json`, `src-tauri/{tauri.conf.json,Cargo.toml,Cargo.lock}`, `.github/workflows/release.yml`, `CONTRIBUTING.md`, `CHANGELOG.md`, `notes/New Features in v0.6.2.md`, `AUDIT_LOG.md`.
 
+## 2026-12-21 (Desktop: protect title edits)
+**Change:** Ignore unchanged titles, discard an unfinished rename on note switch, and write the first title of a blank note through the same autosave queue as the editor. Use a keyboard-accessible title button, keep long titles on one line, and ignore Enter during input composition.
+
+**Details/Why:** Clicking away could insert “New Note” or rename a file after its first line. A slow first-title save could replace subsequent typing, and failed saves only reached the console. Added app, editor and title-bar regression tests for these interactions.
+
+**Files changed:** `src/App.css`, `src/App.test.tsx`, `src/components/{NoteTitleBar.tsx,NoteTitleBar.test.tsx,Editor.test.tsx}`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (Desktop: preserve notes on upgrade, load and delete)
 **Change:** Seed missing starter files without replacing edits. Restrict onboarding cleanup to unchanged bundled guides. Keep the existing IPC commands. Distinguish loading, read failure and empty notebooks; require a successful save before opening a new note. Share confirmed deletion and selection handling across search, tag and editor actions.
 

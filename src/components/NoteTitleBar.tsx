@@ -1,4 +1,5 @@
-import { renameNoteWithAutosave } from '../lib/noteAutosave'
+import { useLayoutEffect } from 'react'
+import { flushNoteSave, renameNoteWithAutosave, scheduleNoteSave } from '../lib/noteAutosave'
 import { useAppStore } from '../store/useAppStore'
 
 export function NoteTitleBar() {
@@ -17,28 +18,33 @@ export function NoteTitleBar() {
     ? activeNote.content.split('\n')[0]!.trim() || 'New Note'
     : activeNote.id.split('/').pop()! || ''
 
+  // A shortcut can open a different note without blurring the input, even
+  // reusing index zero. Don't let the old draft follow the new selection.
+  useLayoutEffect(() => {
+    return () => setIsRenaming(false)
+  }, [activeNote.id, setIsRenaming])
+
   const startRename = () => {
     setRenameValue(displayTitle)
     setIsRenaming(true)
   }
 
   const handleRenameSubmit = async () => {
+    const state = useAppStore.getState()
+    if (!state.isRenaming || state.notes[state.currentNoteIndex]?.id !== activeNote.id) return
     setIsRenaming(false)
     const newName = renameValue.trim()
-    if (!newName) return
-    const isAutoNamed = /^\d+\.md$/.test(activeNote.id)
+    if (!newName || newName === displayTitle) return
 
     if (isAutoNamed && activeNote.content.trim() === '') {
+      // An empty numeric note gets its title from its first line. Apply it
+      // now, not after a slow write that could overwrite subsequent typing.
       const newContent = newName + '\n\n'
-      try {
-        await window.electronAPI.saveNote(activeNote.id, newContent)
-        setNotes((prev) =>
-          prev.map((n) => (n.id === activeNote.id ? { ...n, content: newContent } : n))
-        )
-      } catch (e) {
-        // eslint-disable-next-line no-console
-        console.error('Failed to save note', e)
-      }
+      setNotes((prev) =>
+        prev.map((n) => (n.id === activeNote.id ? { ...n, content: newContent } : n))
+      )
+      scheduleNoteSave(activeNote.id)
+      flushNoteSave(activeNote.id)
     } else {
       const parts = activeNote.id.split('/')
       parts.pop()
@@ -57,7 +63,8 @@ export function NoteTitleBar() {
   }
 
   const handleRenameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') handleRenameSubmit()
+    if (e.nativeEvent.isComposing) return
+    if (e.key === 'Enter') void handleRenameSubmit()
     if (e.key === 'Escape') setIsRenaming(false)
   }
 
@@ -66,6 +73,7 @@ export function NoteTitleBar() {
       {isRenaming ? (
         <input
           className="rename-input"
+          aria-label="Note title"
           data-tauri-drag-region="false"
           autoFocus
           value={renameValue}
@@ -75,8 +83,10 @@ export function NoteTitleBar() {
           onClick={(e) => e.stopPropagation()}
         />
       ) : (
-        <span
+        <button
+          type="button"
           className="note-title"
+          aria-label={'Rename ' + displayTitle}
           data-tauri-drag-region="false"
           onClick={(e) => {
             e.stopPropagation()
@@ -85,7 +95,7 @@ export function NoteTitleBar() {
           title="Click to rename"
         >
           {displayTitle}
-        </span>
+        </button>
       )}
     </div>
   )
