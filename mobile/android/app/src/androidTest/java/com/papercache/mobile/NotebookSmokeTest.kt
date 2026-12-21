@@ -59,11 +59,12 @@ class NotebookSmokeTest {
         awaitLabel("return to saved row", "# Emulator test")
         val noteRow = hasTestTag("note-row") and hasText("# Emulator test")
         val row = rule.onNode(noteRow)
+        // Exercise the row controls well inside the new side-menu rails.
         // Revealing actions must leave the note in the notebook, not trash it.
-        row.performTouchInput { swipe(percentOffset(0.88f, 0.5f), percentOffset(0.12f, 0.5f), 260) }
+        row.performTouchInput { swipe(percentOffset(0.78f, 0.5f), percentOffset(0.22f, 0.5f), 260) }
         rule.onNodeWithText("Move to Trash").assertIsDisplayed()
         row.assertIsDisplayed()
-        row.performTouchInput { swipe(percentOffset(0.12f, 0.5f), percentOffset(0.88f, 0.5f), 260) }
+        row.performTouchInput { swipe(percentOffset(0.22f, 0.5f), percentOffset(0.78f, 0.5f), 260) }
         awaitLabel("close row actions", "Move to Trash", visible = false)
         row.assertIsDisplayed()
         // Buttons remain available without using any gesture.

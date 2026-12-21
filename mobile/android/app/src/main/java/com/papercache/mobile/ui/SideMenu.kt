@@ -82,6 +82,9 @@ internal fun menuEdgeAt(x: Float, width: Float, left: Float, right: Float, band:
     else -> null
 }
 
+internal fun canScrubFrom(y: Float, top: Float, bottom: Float, above: Int, below: Int, step: Float): Boolean =
+    y >= top + above * step && y <= bottom - below * step
+
 /** A relative detent with hysteresis so a thumb paused at a boundary does not buzz. */
 internal fun scrubbedIndex(
     deltaY: Float,
@@ -173,8 +176,7 @@ internal fun SideMenuHost(
                 val openAt = maxOf(28.dp.toPx(), slop * 1.5f)
                 val endRoom = 20.dp.toPx()
                 if (bottom - top < panelHeight || panelWidth < 128.dp.toPx() ||
-                    start.position.y < top + originIndex * endRoom + openAt / 1.5f ||
-                    start.position.y > bottom - belowCount * endRoom - openAt / 1.5f
+                    !canScrubFrom(start.position.y, top + openAt / 1.5f, bottom - openAt / 1.5f, originIndex, belowCount, endRoom)
                 ) return@awaitEachGesture
 
                 var ownsDrag = false
@@ -187,7 +189,7 @@ internal fun SideMenuHost(
                         val pull = edge.inward(delta.x)
                         if (!change.pressed) {
                             val selected = active?.selected
-                            if (selected != null && change.changedToUp() && pull > slop) {
+                            if (selected != null && change.changedToUp() && pull > slop && change.position.y in top..bottom) {
                                 change.consume()
                                 menu = null
                                 currentItems.getOrNull(selected)?.takeIf { it.id == ids[selected] }?.select?.invoke()
@@ -210,6 +212,8 @@ internal fun SideMenuHost(
                         if (previous == null && !isHorizontal(delta.x, delta.y)) break
                         if (previous == null && pull >= openAt) {
                             val origin = change.position.y
+                            // One fast event can overshoot the normal diagonal allowance.
+                            if (!canScrubFrom(origin, top, bottom, originIndex, belowCount, endRoom)) break
                             // Keep every item reachable without requiring a drag into a system bar.
                             val above = min(h, (origin - top) / originIndex.coerceAtLeast(1)).coerceAtLeast(endRoom)
                             val below = min(h, (bottom - origin) / belowCount.coerceAtLeast(1)).coerceAtLeast(endRoom)
@@ -223,7 +227,7 @@ internal fun SideMenuHost(
                             menu = active
                         } else if (previous != null) {
                             // Move the same thumb back toward its starting edge to cancel.
-                            if (pull <= slop) break
+                            if (pull <= slop || change.position.y !in top..bottom) break
                             val selected = scrubbedIndex(
                                 change.position.y - previous.originY,
                                 previous.aboveStep, previous.belowStep, originIndex, previous.selected, items.lastIndex,
@@ -261,7 +265,7 @@ internal fun SideMenuHost(
                                 onDismissButtons()
                                 action.select?.invoke()
                             },
-                        ) { SideActionLabel(action) }
+                        ) { SideActionLabel(action, maxLines = 3) }
                     }
                 }
             },
@@ -311,9 +315,9 @@ private fun BoxScope.ScrubMenuPanel(menu: ScrubMenu, items: List<SideAction>, ro
 }
 
 @Composable
-private fun SideActionLabel(action: SideAction, color: Color = MaterialTheme.colorScheme.onSurface) {
+private fun SideActionLabel(action: SideAction, color: Color = MaterialTheme.colorScheme.onSurface, maxLines: Int = 1) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(action.icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = color)
-        Text(action.label, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(action.label, style = MaterialTheme.typography.labelMedium, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
     }
 }

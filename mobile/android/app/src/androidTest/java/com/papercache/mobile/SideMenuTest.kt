@@ -146,6 +146,15 @@ class SideMenuTest {
         }
         active.assertDoesNotExist()
         host.performTouchInput { up() }
+
+        val lower = stroke(right = false, heightFraction = 0.79f)
+        host.performTouchInput {
+            down(start(lower))
+            moveTo(Offset(width * 0.93f, height - 1.dp.toPx()), delayMillis = 90)
+        }
+        active.assertDoesNotExist() // too near the system bar to reach all options
+        host.performTouchInput { up() }
+
         host.performTouchInput {
             down(Offset(1.dp.toPx(), start(left).y))
             moveTo(inside(left))
@@ -195,6 +204,7 @@ class SideMenuTest {
         rule.onNodeWithContentDescription("Note actions").performClick()
         rule.onNodeWithText("Side menu").performClick()
         rule.onNodeWithTag("side-menu-action-mode").performClick()
+        waitFor("Sample selection")
         rule.onNodeWithText("Sample selection").assertIsDisplayed()
         rule.onNodeWithContentDescription("Back to notes").performClick()
         newNote.assertIsDisplayed()
