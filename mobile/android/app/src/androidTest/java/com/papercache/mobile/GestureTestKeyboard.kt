@@ -13,7 +13,9 @@ internal fun AndroidComposeTestRule<*, MainActivity>.hideKeyboardForGestureTest(
     }
     waitUntil(5_000) {
         runOnIdle {
-            ViewCompat.getRootWindowInsets(activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) != true
+            val ime = WindowInsetsCompat.Type.ime()
+            val insets = ViewCompat.getRootWindowInsets(activity.window.decorView)
+            insets == null || (!insets.isVisible(ime) && insets.getInsets(ime).bottom == 0)
         }
     }
 }

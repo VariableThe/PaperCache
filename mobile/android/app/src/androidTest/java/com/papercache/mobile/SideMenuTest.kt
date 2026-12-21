@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -270,7 +271,11 @@ class SideMenuTest {
         newNote.performClick()
         waitFor("Preview")
         editor.performTextInput("Sample selection")
+        rule.hideKeyboardForGestureTest()
         editor.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 6, false) }
+        rule.hideKeyboardForGestureTest()
+        editor.assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(0, 6)))
+        rule.onNodeWithTag("side-grip-left").assertDoesNotExist()
         val left = stroke(right = false)
         startPull(left)
         active.assertDoesNotExist()

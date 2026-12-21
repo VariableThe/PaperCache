@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absoluteOffset
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -90,8 +92,12 @@ internal fun menuEdgeAt(x: Float, width: Float, left: Float, right: Float, band:
 internal fun activeRailWidth(y: Float, centerY: Float, halfGripHeight: Float, narrow: Float, wide: Float): Float =
     if (abs(y - centerY) <= halfGripHeight) wide else narrow
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun notebookKeyboardVisible(): Boolean = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+internal fun notebookKeyboardVisible(): Boolean =
+    // A floating IME may be visible with no bottom overlap. Keep the inset
+    // check as well until the keyboard finishes its exit animation.
+    WindowInsets.isImeVisible || WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
 internal fun canScrubFrom(y: Float, top: Float, bottom: Float, above: Int, below: Int, step: Float): Boolean =
     y >= top + above * step && y <= bottom - below * step
