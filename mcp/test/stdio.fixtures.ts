@@ -5,6 +5,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
+import { formatMcpSetup, setupMcpLaunch } from '../../src/lib/mcpSetup'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 const targets = process.env.TEST_MCP_BUNDLE === '1' ? ['source', 'bundle'] : ['source']
@@ -16,7 +17,7 @@ describe.each(targets)('%s entry point', (target) => {
 
   beforeEach(() => {
     temp = fs.mkdtempSync(path.join(os.tmpdir(), 'papercache-stdio-'))
-    vault = path.join(temp, 'test notes')
+    vault = path.join(temp, "Mira's test notes")
     fs.mkdirSync(vault)
     entry = fileURLToPath(new URL('../dist/index.js', import.meta.url))
     if (target === 'bundle') {
@@ -56,11 +57,13 @@ describe.each(targets)('%s entry point', (target) => {
           },
         }
       )
+      const launch = setupMcpLaunch(entry, vault, process.execPath)
+      expect(launch).not.toBeNull()
+      const config = JSON.parse(formatMcpSetup(launch!, 'json')).mcpServers.papercache
       const transport = new StdioClientTransport({
-        command: process.execPath,
-        args: [entry],
+        ...config,
         cwd: temp,
-        env: { PAPERCACHE_VAULT: vault, PAPERCACHE_MCP_WRITE: '1' },
+        env: { ...config.env, PAPERCACHE_MCP_WRITE: '1' },
       })
       try {
         await client.connect(transport)
