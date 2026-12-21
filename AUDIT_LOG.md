@@ -23,6 +23,13 @@ This log tracks all significant changes, updates, and versions in the PaperCache
 
 **Files changed:** `src-tauri/src/commands/{fs,mod,onboarding}.rs`, `.github/workflows/ci.yml`, `src/App.*`, `src/api.ts`, `src/types.d.ts`, desktop note storage, hotkeys, search and actions, `CHANGELOG.md`, `AUDIT_LOG.md`.
 
+## 2026-12-21 (Desktop release: v0.6.3)
+**Change:** Bump the desktop app and lockfiles to v0.6.3 and add its upgrade note. Check the bundled MCP resource inside the signed macOS and Debian artifacts before publishing.
+
+**Details/Why:** Ship the read-only MCP as part of the desktop install while leaving existing v0.6.2 assets and signatures untouched. The versioned release-note addition can trigger this release once; the normal manual path remains available. Archive checks read the exact bundled file without running or installing the download.
+
+**Files changed:** Desktop version manifests and locks, `CHANGELOG.md`, `CONTRIBUTING.md`, `notes/New Features in v0.6.3.md`, `.github/workflows/release.yml`, and the packaged-MCP verifier and fixtures.
+
 ## 2026-12-21 (MCP: include the server in desktop packages)
 **Change:** Build the local MCP server and its dependencies into one desktop resource. Run real stdio clients against both the source build and an isolated copy of that resource in CI.
 
