@@ -10,11 +10,13 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -82,9 +84,10 @@ class NativeSideMenuTest {
         // A real tap exposes the existing buttons and doesn't open or change a note.
         press(grip("left", 0.76f, 0.26f))
         rule.onNodeWithTag("side-menu-action-new").assertIsDisplayed()
-        rule.onNodeWithText("Cancel").assertIsDisplayed()
-        // Native Back dismisses the dialog; it is not a side-menu selection.
-        nativeBackKey()
+        // Reset using the dialog's actual button; OS Back is tested separately
+        // after entering Recovery with a continuous native pull.
+        rule.onNodeWithText("Cancel").assertIsDisplayed().performTouchInput { click(center) }
+        rule.onNodeWithTag("side-menu-action-new").assertDoesNotExist()
         newNote.assertIsDisplayed()
 
         val left = grip("left", 0.18f, 0.73f)
@@ -171,9 +174,10 @@ class NativeSideMenuTest {
     )
 
     private fun nativeBackKey() {
-        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
-            assertTrue("Window Manager did not inject Back", instrumentation.uiAutomation.injectInputEvent(KeyEvent(action, KeyEvent.KEYCODE_BACK), true))
-        }
+        // The instrumentation API supplies the event time and keyboard source
+        // before handing the key to Android's input dispatcher. The app's Back
+        // callback is not called directly.
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
     }
 
     private data class WindowGeometry(
