@@ -2,6 +2,13 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-21 (Homebrew updates follow releases)
+**Change:** Document that the Homebrew tap now finds, verifies and merges new stable releases itself.
+
+**Details/Why:** Cask updates were opened by hand after each release. The release workflow is unchanged.
+
+**Files changed:** `CONTRIBUTING.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (Desktop: Settings and MCP setup)
 **Change:** Organize Settings into navigable categories and add a manual setup guide for the bundled, read-only MCP server.
 

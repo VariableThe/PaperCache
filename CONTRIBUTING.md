@@ -35,6 +35,6 @@ First of all, thank you for considering contributing to PaperCache!
 2. Review and merge the PR after Linux, macOS and Windows CI passes.
 3. Run the **Release** workflow on main using the exact merged commit SHA and version. Regular merges do not publish. The reviewed v0.6.3 note addition is a one-time exception: its merge attempts the signed v0.6.3 release through the same verification and packaging gates. Later releases remain manual.
 4. Check that the workflow verified the draft and published the GitHub release. Packaging, signature, or MCP resource verification failures leave it unpublished. The release checks the MCP resource inside the signed macOS updater archive and Debian package without running the installers. For a transient failure, retry failed jobs on the same run; do not move an existing tag or upload to a published release.
-5. Download the published `PaperCache_aarch64.app.tar.gz` and verify its SHA-256 against GitHub's release asset digest. Open a pull request in [the Homebrew tap](https://github.com/VariableThe/homebrew-tap) changing only the cask version, URL and checksum. Review the PR and let the Apple Silicon cask checks pass before merging.
+5. The [Homebrew tap](https://github.com/VariableThe/homebrew-tap) checks for new stable releases every six hours. It verifies the archive, opens a cask pull request, test-installs it and merges it if everything passes. Run **Sync releases** there to update sooner.
 
 Thank you for your contributions!
