@@ -2,6 +2,13 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-21 (Android: one-thumb side menu)
+**Change:** Add a bilateral pull, hold, scrub and release menu to the notebook and editor, with a button alternative.
+
+**Details/Why:** Reserve Android's Back edges. The app claims only an inward horizontal start just beyond the reserved edge. Vertical scrolling, keyboard input and text selection keep priority. A neutral Cancel slot, reversible pull and detent haptics keep repeated moves intentional; the drawer never deletes, restores or transfers a note.
+
+**Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (Android: page and notebook gestures)
 **Change:** Add one-finger navigation on full note pages and the Trash and Recovery drafts screens. Open Preview directly from a notebook row. Show the action during a swipe and add a short guide to Notebook actions.
 

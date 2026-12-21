@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -50,9 +51,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,136 +106,166 @@ fun NoteListScreen(
         }
     }
     var showMenu by remember { mutableStateOf(false) }
+    var showSideMenu by remember { mutableStateOf(false) }
+    var focusSearch by remember { mutableStateOf(false) }
+    val searchFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(focusSearch) {
+        if (focusSearch) {
+            // Wait for the accessible fallback dialog to release window focus.
+            withFrameNanos { }
+            searchFocus.requestFocus()
+            keyboard?.show()
+            focusSearch = false
+        }
+    }
     var showGestures by rememberSaveable { mutableStateOf(false) }
     var openActionsId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    Scaffold(
-        modifier = Modifier.imePadding(),
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Image(
-                            painterResource(R.drawable.papercache_desktop_logo),
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Text("PaperCache")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                actions = {
-                    IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Notebook actions")
-                    }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                        DropdownMenuItem(text = { Text("Import Markdown") }, onClick = {
-                            showMenu = false
-                            onImport()
-                        })
-                        DropdownMenuItem(text = { Text("Preview note bundle") }, onClick = {
-                            showMenu = false
-                            onImportBundle()
-                        })
-                        DropdownMenuItem(text = { Text("Recovery drafts") }, onClick = {
-                            showMenu = false
-                            onOpenRecovery()
-                        })
-                        DropdownMenuItem(text = { Text("Trash") }, onClick = {
-                            showMenu = false
-                            onOpenTrash()
-                        })
-                        DropdownMenuItem(text = { Text("Gestures") }, onClick = {
-                            showMenu = false
-                            showGestures = true
-                        })
-                    }
-                },
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = vm::createNote,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "New note")
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = vm::setSearchQuery,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-                label = { Text("Search notes") },
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = if (query.isNotEmpty()) {
-                    { IconButton(onClick = { vm.setSearchQuery("") }) {
-                        Icon(Icons.Filled.Clear, contentDescription = "Clear search")
-                    } }
-                } else null,
-            )
-
-            if (recoveryCount > 0) {
-                TextButton(onClick = onOpenRecovery, modifier = Modifier.padding(horizontal = 14.dp)) {
-                    Text(if (recoveryCount == 1) "Review 1 recovery draft" else "Review $recoveryCount recovery drafts")
-                }
-            }
-            Text(
-                when {
-                    results.loading -> "Opening notebook…"
-                    results.failed -> "Notebook unavailable"
-                    query.isBlank() -> "ON THIS DEVICE  /  " + results.notes.size
-                    else -> "MATCHES  /  " + results.notes.size
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
-            )
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            when {
-                results.loading -> Unit
-                results.failed -> NotebookMessage("Could not load notes.", "Retry", vm::reloadNotes)
-                results.notes.isEmpty() -> {
-                    if (query.isBlank()) NotebookMessage("A blank notebook.", "Write a note", vm::createNote)
-                    else NotebookMessage("No matching notes.", "Clear search") { vm.setSearchQuery("") }
-                }
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    state = listState,
-                    contentPadding = PaddingValues(bottom = 88.dp),
+    SideMenuHost(
+        actions = listOf(
+            SideAction("new", "New note", Icons.Filled.Add, vm::createNote),
+            SideAction("search", "Search notes", Icons.Filled.Search) { focusSearch = true },
+            SideAction("recovery", "Recovery drafts", Icons.Filled.Restore, onOpenRecovery),
+            SideAction("trash", "Open Trash", Icons.Filled.Delete, onOpenTrash),
+        ),
+        showButtons = showSideMenu,
+        onDismissButtons = { showSideMenu = false },
+        gestureEnabled = !showMenu && !showGestures,
+    ) {
+        Scaffold(
+            modifier = Modifier.imePadding(),
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Image(
+                                painterResource(R.drawable.papercache_desktop_logo),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
+                            Text("PaperCache")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    actions = {
+                        IconButton(onClick = { showMenu = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "Notebook actions")
+                        }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(text = { Text("Import Markdown") }, onClick = {
+                                showMenu = false
+                                onImport()
+                            })
+                            DropdownMenuItem(text = { Text("Preview note bundle") }, onClick = {
+                                showMenu = false
+                                onImportBundle()
+                            })
+                            DropdownMenuItem(text = { Text("Recovery drafts") }, onClick = {
+                                showMenu = false
+                                onOpenRecovery()
+                            })
+                            DropdownMenuItem(text = { Text("Trash") }, onClick = {
+                                showMenu = false
+                                onOpenTrash()
+                            })
+                            DropdownMenuItem(text = { Text("Side menu") }, onClick = {
+                                showMenu = false
+                                showSideMenu = true
+                            })
+                            DropdownMenuItem(text = { Text("Gestures") }, onClick = {
+                                showMenu = false
+                                showGestures = true
+                            })
+                        }
+                    },
+                )
+            },
+            floatingActionButton = {
+                FloatingActionButton(
+                    onClick = vm::createNote,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                 ) {
-                    items(results.notes, key = Note::noteId) { note ->
-                        NoteRow(
-                            note,
-                            showActions = openActionsId == note.noteId,
-                            onShowActions = { openActionsId = note.noteId },
-                            onHideActions = { if (openActionsId == note.noteId) openActionsId = null },
-                            onOpen = {
-                                openActionsId = null
-                                vm.openNote(note.noteId)
-                            },
-                            onRead = {
-                                openActionsId = null
-                                vm.openNote(note.noteId, startInPreview = true)
-                            },
-                            onTrash = {
-                                openActionsId = null
-                                vm.moveToTrash(note.noteId, note.stamp)
-                            },
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    Icon(Icons.Filled.Add, contentDescription = "New note")
+                }
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = vm::setSearchQuery,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).focusRequester(searchFocus),
+                    label = { Text("Search notes") },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        { IconButton(onClick = { vm.setSearchQuery("") }) {
+                            Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                        } }
+                    } else null,
+                )
+
+                if (recoveryCount > 0) {
+                    TextButton(onClick = onOpenRecovery, modifier = Modifier.padding(horizontal = 14.dp)) {
+                        Text(if (recoveryCount == 1) "Review 1 recovery draft" else "Review $recoveryCount recovery drafts")
+                    }
+                }
+                Text(
+                    when {
+                        results.loading -> "Opening notebook…"
+                        results.failed -> "Notebook unavailable"
+                        query.isBlank() -> "ON THIS DEVICE  /  " + results.notes.size
+                        else -> "MATCHES  /  " + results.notes.size
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                when {
+                    results.loading -> Unit
+                    results.failed -> NotebookMessage("Could not load notes.", "Retry", vm::reloadNotes)
+                    results.notes.isEmpty() -> {
+                        if (query.isBlank()) NotebookMessage("A blank notebook.", "Write a note", vm::createNote)
+                        else NotebookMessage("No matching notes.", "Clear search") { vm.setSearchQuery("") }
+                    }
+                    else -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        state = listState,
+                        contentPadding = PaddingValues(bottom = 88.dp),
+                    ) {
+                        items(results.notes, key = Note::noteId) { note ->
+                            NoteRow(
+                                note,
+                                showActions = openActionsId == note.noteId,
+                                onShowActions = { openActionsId = note.noteId },
+                                onHideActions = { if (openActionsId == note.noteId) openActionsId = null },
+                                onOpen = {
+                                    openActionsId = null
+                                    vm.openNote(note.noteId)
+                                },
+                                onRead = {
+                                    openActionsId = null
+                                    vm.openNote(note.noteId, startInPreview = true)
+                                },
+                                onTrash = {
+                                    openActionsId = null
+                                    vm.moveToTrash(note.noteId, note.stamp)
+                                },
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        }
                     }
                 }
             }
         }
     }
+
     if (showGestures) {
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val forward = if (rtl) "right" else "left"
@@ -245,6 +280,8 @@ fun NoteListScreen(
                 ) {
                     Text("Swipe a note $back to read it, or tap to edit. Swipe $forward for actions and $back to close them.")
                     Text("On a page or title, swipe $forward for Preview. Swipe $back to edit, then again for the notebook.")
+                    Text("Side menu: pull inward from just inside either edge. Hold, slide up or down, then lift to choose. Return to the edge to cancel.")
+                    Text("For buttons instead, choose Side menu in the toolbar's More menu.")
                     Text("Use the title while selecting text or composing a word.")
                     Text("Swipe $back in Trash or Recovery drafts to return. No swipe deletes a note.")
                 }

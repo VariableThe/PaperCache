@@ -14,6 +14,9 @@ The **Android preview** GitHub Actions run produces `papercache-android-preview`
 
 ## Gestures
 
+- **Side menu:** Start a thumb just inside either side of the notebook or note page. Pull inward and keep holding; slide up or down from the entry point to highlight an item, then lift to choose it. Each changed highlight requests one system haptic tick. **Cancel** starts highlighted, and dragging back toward the starting edge dismisses the menu.
+- The very edge stays available for Android Back. For a small window, keyboard, active selection, or a different way to navigate, choose **Side menu** in either toolbar's More menu. The side menu can open Trash, but it cannot move, delete, or restore a note.
+
 - Swipe **right on a notebook row** to read it immediately. A tap opens the editor as before. Swipe left for actions and right to close them. You can also tap the row’s More button, then **Read**.
 - Swipe **left on the page or title** to preview Markdown. Swipe right to return to Edit, then right again to return to the notebook. A swipe will not close an editor showing a save failure or conflict.
 - Swipe right anywhere on the Trash or Recovery drafts page to return. No gesture deletes, restores or exchanges a note.

@@ -1,7 +1,7 @@
 name: Android preview
 on:
   pull_request:
-    branches: [main, feat/android-notebook-preview, feat/android-desktop-brand-and-gestures, feat/android-note-exchange-pilot]
+    branches: [main, feat/android-notebook-preview, feat/android-desktop-brand-and-gestures, feat/android-note-exchange-pilot, fix/android-gesture-navigation]
     paths:
       - 'mobile/android/**'
       - 'sync/**'
@@ -87,7 +87,7 @@ jobs:
           if ! ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest; then
             # Gradle truncates instrumented failures to two lines. Print only the test source locations.
             find app/build/outputs/androidTest-results/connected -name '*.xml' \
-              -exec grep -hoE 'Notebook(Smoke|Gesture)Test.kt:[0-9]+' {} + | sort -u || true
+              -exec grep -hoE '(Notebook(Smoke|Gesture)|SideMenu)Test.kt:[0-9]+' {} + | sort -u || true
             exit 1
           fi
           # Exchange synthetic files only, through the actual CLI and a fresh debug emulator.

@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -90,114 +92,132 @@ internal fun EditorScreen(
     val selecting = !preview && (!selection.collapsed || composition != null)
     var rename by rememberSaveable { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showSideMenu by remember { mutableStateOf(false) }
     val folder = note.path.substringBeforeLast('/', "")
 
-    Scaffold(
-        modifier = Modifier.imePadding(),
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                title = {
-                    SwipeSurface(
-                        modifier = Modifier.fillMaxWidth().testTag("editor-title-swipe"),
-                        forward = forward,
-                        backward = backward,
-                    ) {
-                        Text(note.path.substringAfterLast('/').removeSuffix(".md"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = vm::closeEditor, enabled = !note.busy) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to notes")
-                    }
-                },
-                actions = {
-                    TextButton(onClick = switchMode) { Text(if (preview) "Edit" else "Preview") }
-                    IconButton(onClick = { showMenu = true }, enabled = !note.busy) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Note actions")
-                    }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Rename") }, enabled = note.save != SaveState.CONFLICT,
-                            onClick = { showMenu = false; rename = true },
-                        )
-                        DropdownMenuItem(text = { Text("Export Markdown") }, onClick = { showMenu = false; onExport() })
-                        DropdownMenuItem(
-                            text = { Text("Export note bundle") },
-                            enabled = note.save == SaveState.SAVED,
-                            onClick = { showMenu = false; onExportBundle() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Move to Trash") }, enabled = note.save != SaveState.CONFLICT,
-                            onClick = { showMenu = false; vm.trashCurrent() },
-                        )
-                    }
-                },
-            )
+    SideMenuHost(
+        actions = buildList {
+            add(SideAction("mode", if (preview) "Edit" else "Preview", if (preview) Icons.Filled.Edit else Icons.Filled.MenuBook, switchMode))
+            if (note.save != SaveState.FAILED && note.save != SaveState.CONFLICT) {
+                add(SideAction("notes", "Back to notes", Icons.AutoMirrored.Filled.ArrowBack, vm::closeEditor))
+            }
+            add(SideAction("actions", "Note actions", Icons.Filled.MoreVert) { showMenu = true })
         },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val status = when {
-                    note.busy -> "Updating…"
-                    note.save == SaveState.SAVING -> "Saving on this device…"
-                    note.save == SaveState.FAILED -> "Not saved yet"
-                    note.save == SaveState.CONFLICT -> "Note changed elsewhere"
-                    else -> "Saved on this device"
-                }
-                Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (note.save == SaveState.FAILED) TextButton(onClick = vm::flushEdits) { Text("Retry") }
-                if (folder.isNotEmpty()) Text(
-                    folder, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            if (note.save == SaveState.CONFLICT) {
-                TextButton(
-                    onClick = vm::saveDraftAsCopy,
-                    enabled = !note.busy,
-                    modifier = Modifier.padding(horizontal = 14.dp),
-                ) { Text("Save draft as copy") }
-            }
-            HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            SwipeSurface(
-                modifier = Modifier.weight(1f).fillMaxWidth().testTag("note-page"),
-                forward = if (selecting) null else forward,
-                backward = if (selecting) null else backward,
-            ) {
-                if (preview) {
-                    PreviewPage(
-                        note.content, !note.busy && note.save != SaveState.CONFLICT,
-                        previewScroll,
-                    ) { index, source ->
-                        vm.togglePreviewTask(index, source)?.let { updated ->
-                            selection = selection.afterTaskToggle(note.content, updated)
+        showButtons = showSideMenu && !note.busy,
+        onDismissButtons = { showSideMenu = false },
+        gestureEnabled = !note.busy && !selecting && !showMenu && !rename,
+    ) {
+        Scaffold(
+            modifier = Modifier.imePadding(),
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    title = {
+                        SwipeSurface(
+                            modifier = Modifier.fillMaxWidth().testTag("editor-title-swipe"),
+                            forward = forward,
+                            backward = backward,
+                        ) {
+                            Text(note.path.substringAfterLast('/').removeSuffix(".md"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = vm::closeEditor, enabled = !note.busy) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to notes")
+                        }
+                    },
+                    actions = {
+                        TextButton(onClick = switchMode) { Text(if (preview) "Edit" else "Preview") }
+                        IconButton(onClick = { showMenu = true }, enabled = !note.busy) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "Note actions")
+                        }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Side menu") },
+                                onClick = { showMenu = false; showSideMenu = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Rename") }, enabled = note.save != SaveState.CONFLICT,
+                                onClick = { showMenu = false; rename = true },
+                            )
+                            DropdownMenuItem(text = { Text("Export Markdown") }, onClick = { showMenu = false; onExport() })
+                            DropdownMenuItem(
+                                text = { Text("Export note bundle") },
+                                enabled = note.save == SaveState.SAVED,
+                                onClick = { showMenu = false; onExportBundle() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Move to Trash") }, enabled = note.save != SaveState.CONFLICT,
+                                onClick = { showMenu = false; vm.trashCurrent() },
+                            )
+                        }
+                    },
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val status = when {
+                        note.busy -> "Updating…"
+                        note.save == SaveState.SAVING -> "Saving on this device…"
+                        note.save == SaveState.FAILED -> "Not saved yet"
+                        note.save == SaveState.CONFLICT -> "Note changed elsewhere"
+                        else -> "Saved on this device"
                     }
-                } else {
-                    OutlinedTextField(
-                        value = TextFieldValue(note.content, selection, composition),
-                        onValueChange = { value ->
-                            selection = value.selection
-                            composition = value.composition
-                            vm.onEditorChange(value.text)
-                        },
-                        readOnly = note.busy || note.save == SaveState.CONFLICT,
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 5.dp).semantics { contentDescription = "Markdown editor" },
-                        placeholder = { Text("Start writing…") },
-                        textStyle = MaterialTheme.typography.bodyLarge,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                        ),
+                    Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (note.save == SaveState.FAILED) TextButton(onClick = vm::flushEdits) { Text("Retry") }
+                    if (folder.isNotEmpty()) Text(
+                        folder, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary,
                     )
+                }
+                if (note.save == SaveState.CONFLICT) {
+                    TextButton(
+                        onClick = vm::saveDraftAsCopy,
+                        enabled = !note.busy,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    ) { Text("Save draft as copy") }
+                }
+                HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                SwipeSurface(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("note-page"),
+                    forward = if (selecting) null else forward,
+                    backward = if (selecting) null else backward,
+                ) {
+                    if (preview) {
+                        PreviewPage(
+                            note.content, !note.busy && note.save != SaveState.CONFLICT,
+                            previewScroll,
+                        ) { index, source ->
+                            vm.togglePreviewTask(index, source)?.let { updated ->
+                                selection = selection.afterTaskToggle(note.content, updated)
+                            }
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = TextFieldValue(note.content, selection, composition),
+                            onValueChange = { value ->
+                                selection = value.selection
+                                composition = value.composition
+                                vm.onEditorChange(value.text)
+                            },
+                            readOnly = note.busy || note.save == SaveState.CONFLICT,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 5.dp).semantics { contentDescription = "Markdown editor" },
+                            placeholder = { Text("Start writing…") },
+                            textStyle = MaterialTheme.typography.bodyLarge,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent,
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                            ),
+                        )
+                    }
                 }
             }
         }
