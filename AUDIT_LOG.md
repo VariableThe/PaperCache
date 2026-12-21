@@ -2,6 +2,13 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-21 (macOS: sign the whole app bundle)
+**Change:** Set Tauri's macOS signing identity to `-` so the bundle and its resources get an ad hoc signature. The release workflow now runs a strict `codesign` check on the packaged archive; a failure leaves the release unpublished.
+
+**Details/Why:** Published builds had only the linker's executable signature, with no sealed resources, so `codesign --verify` failed. This needs no Apple account. Hardened Runtime stays off, as in earlier releases; enable it with notarization. This does not replace Developer ID signing or notarization.
+
+**Files changed:** `src-tauri/tauri.conf.json`, `.github/workflows/release.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (v0.6.2 desktop release)
 **Change:** Align all desktop version declarations and lockfiles, and record the reviewed note-preservation fixes in the release notes. Keep desktop release verification intact and move the Homebrew cask change to a separate pull request.
 

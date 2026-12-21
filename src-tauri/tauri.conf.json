@@ -37,7 +37,11 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["../notes/*", "mcp/papercache-mcp.cjs"]
+    "resources": ["../notes/*", "mcp/papercache-mcp.cjs"],
+    "macOS": {
+      "signingIdentity": "-",
+      "hardenedRuntime": false
+    }
   },
   "plugins": {
     "updater": {
