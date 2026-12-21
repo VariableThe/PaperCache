@@ -1,0 +1,77 @@
+name: Native archive diagnostics (read-only)
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/macos-archive-diagnostics.yml']
+
+permissions: {}
+
+jobs:
+  assess-existing-archives:
+    if: >-
+      github.repository == 'VariableThe/PaperCache' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'test/papercache-macos-archive-diagnostics'
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - name: Assess unchanged v0.6.2 and v0.6.3 release archives with native tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          sw_vers
+          work="$(mktemp -d "$RUNNER_TEMP/papercache-static-assessment.XXXXXX")"
+          echo 'The bundles will not be opened, changed, re-signed or installed.'
+
+          probe() {
+            local label="$1" result=0
+            shift
+            echo "[$version] $label"
+            "$@" 2>&1 || result=$?
+            echo "[$version] $label exit=$result"
+          }
+
+          for version in 0.6.2 0.6.3; do
+            case "$version" in
+              0.6.2) expected_sha=a9c598f36a62f1d264c50ead91ff3d974ef365d4588b665d55495149029d642b; expected_size=7572420 ;;
+              0.6.3) expected_sha=02a5bc2b7d96def4d4c5bd5328fcb6d0cf1ae2d82af22230a1d3a8937cacd0ed; expected_size=7761579 ;;
+            esac
+            dir="$work/$version"
+            mkdir "$dir"
+            file="$dir/PaperCache_aarch64.app.tar.gz"
+            url="https://github.com/VariableThe/PaperCache/releases/download/v$version/PaperCache_aarch64.app.tar.gz"
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --retry 1 --max-time 100 --max-filesize "$expected_size" "$url" --output "$file"
+            test "$(stat -f %z "$file")" = "$expected_size"
+            echo "$expected_sha  $file" | shasum -a 256 -c
+            tar -xzf "$file" -C "$dir"
+            app="$dir/PaperCache.app"
+            plist="$app/Contents/Info.plist"
+            bin="$app/Contents/MacOS/papercache"
+            plutil -lint "$plist"
+            test "$(plutil -extract CFBundleIdentifier raw "$plist")" = com.variablethe.papercache
+            test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$version"
+            test "$(plutil -extract CFBundleExecutable raw "$plist")" = papercache
+            test -x "$bin"
+            lipo "$bin" -verify_arch arm64
+            if test -s "$app/Contents/_CodeSignature/CodeResources"; then
+              echo "[$version] App resource seal present"
+            else
+              echo "[$version] App resource seal missing"
+            fi
+            if test -s "$app/Contents/Resources/mcp/papercache-mcp.cjs"; then
+              echo "[$version] Bundled MCP resource present"
+            else
+              echo "[$version] Bundled MCP resource absent"
+            fi
+            # Ask policy directly. A curl+tar assessment is not a quarantined
+            # Finder first launch, and this workflow does not generate one.
+            probe 'main-executable signature details' codesign --display --verbose=4 "$bin"
+            probe 'main-executable strict integrity' codesign --verify --strict --verbose=2 "$bin"
+            probe 'complete app strict integrity' codesign --verify --deep --strict --verbose=4 "$app"
+            probe 'notarization staple' xcrun stapler validate "$app"
+            probe 'macOS distribution policy' syspolicy_check distribution "$app"
+            probe 'Gatekeeper execution assessment (no launch)' spctl --assess --type execute --verbose=4 "$app"
+          done
