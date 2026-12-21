@@ -1,10 +1,10 @@
 name: Release
 on:
-  # One-time release on the reviewed v0.6.2 note addition. Later releases
+  # One-time release on the reviewed v0.6.3 note addition. Later releases
   # remain manual, and an edit to this note cannot publish another build.
   push:
     branches: [main]
-    paths: ['notes/New Features in v0.6.2.md']
+    paths: ['notes/New Features in v0.6.3.md']
   workflow_dispatch:
     inputs:
       version:
@@ -49,7 +49,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED_VERSION: ${{ github.event_name == 'push' && '0.6.2' || inputs.version }}
+          EXPECTED_VERSION: ${{ github.event_name == 'push' && '0.6.3' || inputs.version }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
@@ -209,6 +209,8 @@ jobs:
             base64 -d "$tmp/$artifact.sig" > "$tmp/signature.minisig"
             "$minisign" -Vm "$tmp/$artifact" -p "$tmp/updater.pub" -x "$tmp/signature.minisig"
           done
+          python3 scripts/verify_packaged_mcp.py \
+            "$tmp/PaperCache_aarch64.app.tar.gz" "$tmp/PaperCache_${VERSION}_amd64.deb"
           cp "notes/New Features in v${VERSION}.md" "$tmp/notes.md"
           node scripts/verify-release-assets.mjs "$tmp" "$TAG" "$VERSION" "$GITHUB_REPOSITORY" create
           gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" | jq -e --arg tag "$TAG" '.draft == true and .tag_name == $tag' >/dev/null

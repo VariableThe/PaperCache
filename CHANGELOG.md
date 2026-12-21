@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.6.3] - 2026-12-21
+
 ### Added
 - Desktop bundles now include the [read-only MCP server](mcp/README.md) with its JS dependencies. Configure a trusted client with Node.js 22+ and a specific folder to opt in. Supports MCP 2026-07-28 and older initialization-based clients over stdio.
 
