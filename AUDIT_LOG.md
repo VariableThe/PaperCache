@@ -2,6 +2,13 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-21 (Android: isolated Side Menu preview build)
+**Change:** Add an opt-in debug identity and a visible Side Menu Preview label, leaving the existing debug and release IDs and version strings intact.
+
+**Details/Why:** The previous CI APKs shared a package and version but used different signers. Android will not update across these signers. A separate ID is safer than uninstalling or moving notes. Native CI installs two builds with different signers, verifies their separate UIDs and private scratch data, and exercises the new preview through MainActivity.
+
+**Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (Android: one-thumb side menu)
 **Change:** Add a bilateral pull, hold, scrub and release menu to the notebook and editor, with a button alternative.
 

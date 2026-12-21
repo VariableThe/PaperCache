@@ -12,6 +12,12 @@ The **Android preview** GitHub Actions run produces `papercache-android-preview`
 4. In **Notebook actions → Import Markdown**, choose a UTF-8 `.md` document (up to 512 KiB). A same-name note is imported as a new copy, never overwritten. From **Note actions → Export Markdown**, save the current text using Android's file picker. A desktop PaperCache note can be transferred this way without exposing an entire vault.
 5. Switch Android's system theme between light and dark to try both paper palettes.
 
+### Side-by-side Side Menu test build
+
+Install the separate **PaperCache Side Menu Preview** APK without uninstalling or updating the old preview. It uses `com.papercache.mobile.sidemenu.preview`, displays **SIDE MENU PREVIEW** in the notebook, and starts with its own empty notebook. It does not read or migrate notes from another app. Use synthetic notes when testing it.
+
+The regular debug and release IDs are unchanged. Build the opt-in APK with `./gradlew -PpapercacheSideMenuPreview=true :app:assembleDebug` from this directory.
+
 ## Gestures
 
 - **Side menu:** Start a thumb just inside either side of the notebook or note page. Pull inward and keep holding; slide up or down from the entry point to highlight an item, then lift to choose it. Each changed highlight requests one system haptic tick. **Cancel** starts highlighted, and dragging back toward the starting edge dismisses the menu.

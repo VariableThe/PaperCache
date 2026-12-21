@@ -5,6 +5,9 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Only the explicitly selected debug preview uses a sibling ID.
+val isolatedSideMenuPreview = providers.gradleProperty("papercacheSideMenuPreview").map { it == "true" }.orElse(false)
+
 android {
     namespace = "com.papercache.mobile"
     compileSdk = 35
@@ -20,9 +23,15 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".preview"
-            versionNameSuffix = "-preview"
-            manifestPlaceholders["appName"] = "PaperCache Preview"
+            if (isolatedSideMenuPreview.get()) {
+                applicationIdSuffix = ".sidemenu.preview"
+                versionNameSuffix = "-side-menu-preview"
+                manifestPlaceholders["appName"] = "PaperCache Side Menu Preview"
+            } else {
+                applicationIdSuffix = ".preview"
+                versionNameSuffix = "-preview"
+                manifestPlaceholders["appName"] = "PaperCache Preview"
+            }
         }
         release {
             manifestPlaceholders["appName"] = "PaperCache"

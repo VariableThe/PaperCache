@@ -1,7 +1,7 @@
 name: Android preview
 on:
   pull_request:
-    branches: [main, feat/android-notebook-preview, feat/android-desktop-brand-and-gestures, feat/android-note-exchange-pilot, fix/android-gesture-navigation]
+    branches: [main, feat/android-notebook-preview, feat/android-desktop-brand-and-gestures, feat/android-note-exchange-pilot, fix/android-gesture-navigation, feat/android-one-thumb-side-menu]
     paths:
       - 'mobile/android/**'
       - 'sync/**'
@@ -16,6 +16,8 @@ on:
       - '.github/workflows/android.yml'
       - 'src-tauri/icons/128x128@2x.png'
       - 'src-tauri/icons/android/**'
+env:
+  SIDE_MENU_PREVIEW: ${{ github.event_name == 'pull_request' && github.base_ref == 'feat/android-one-thumb-side-menu' }}
 permissions:
   contents: read
 concurrency:
@@ -43,20 +45,52 @@ jobs:
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
       - name: Verify the shared desktop icon
         run: cmp "../../src-tauri/icons/128x128@2x.png" "app/src/main/res/drawable-nodpi/papercache_desktop_logo.png"
-      - name: Build and test
+      - name: Build legacy-ID fixture signed by a different temporary signer
+        if: env.SIDE_MENU_PREVIEW == 'true'
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
-      - name: Prepare verified preview
+          ./gradlew --no-daemon --console=plain :app:assembleDebug
+          export PAPERCACHE_FIXTURE_PASS="$(openssl rand -hex 16)"
+          "$JAVA_HOME/bin/keytool" -genkeypair -keyalg RSA -keysize 2048 -validity 1 \
+            -keystore "$RUNNER_TEMP/papercache-fixture.p12" -alias legacy-fixture \
+            -storepass:env PAPERCACHE_FIXTURE_PASS -keypass:env PAPERCACHE_FIXTURE_PASS \
+            -dname 'CN=PaperCache emulator fixture'
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks "$RUNNER_TEMP/papercache-fixture.p12" --ks-key-alias legacy-fixture \
+            --ks-pass env:PAPERCACHE_FIXTURE_PASS --key-pass env:PAPERCACHE_FIXTURE_PASS \
+            --out "$RUNNER_TEMP/papercache-legacy-fixture.apk" app/build/outputs/apk/debug/app-debug.apk
+          unset PAPERCACHE_FIXTURE_PASS
+      - name: Build and test
         run: |
+          set -o pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          args=()
+          if [[ "$SIDE_MENU_PREVIEW" == true ]]; then args+=(-PpapercacheSideMenuPreview=true); fi
+          ./gradlew "${args[@]}" --no-daemon --console=plain :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$signer" verify --verbose --print-certs "$apk"
+          if [[ "$SIDE_MENU_PREVIEW" == true ]]; then
+            old_cert=$("$signer" verify --print-certs "$RUNNER_TEMP/papercache-legacy-fixture.apk" | awk '/certificate SHA-256 digest:/ {print $NF}')
+            new_cert=$("$signer" verify --print-certs "$apk" | awk '/certificate SHA-256 digest:/ {print $NF}')
+            [[ "$old_cert" =~ ^[[:xdigit:]]{64}$ && "$new_cert" =~ ^[[:xdigit:]]{64}$ && "$old_cert" != "$new_cert" ]]
+            aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+            "$aapt" dump badging "$RUNNER_TEMP/papercache-legacy-fixture.apk" | grep -F "package: name='com.papercache.mobile.preview'"
+            "$aapt" dump badging "$apk" | grep -F "package: name='com.papercache.mobile.sidemenu.preview'"
+          fi
+      - name: Prepare verified preview
+        id: preview
+        run: |
+          name=papercache-android-preview
+          if [[ "$SIDE_MENU_PREVIEW" == true ]]; then name=papercache-android-side-menu-preview; fi
           mkdir -p "$RUNNER_TEMP/papercache-preview"
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/papercache-preview/papercache-android-preview.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/papercache-preview/$name.apk"
           cd "$RUNNER_TEMP/papercache-preview"
-          sha256sum papercache-android-preview.apk > SHA256SUMS
+          sha256sum "$name.apk" > SHA256SUMS
+          echo "name=$name" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: papercache-android-preview
+          name: ${{ steps.preview.outputs.name }}
           path: ${{ runner.temp }}/papercache-preview/
           if-no-files-found: error
           retention-days: 7
@@ -84,7 +118,29 @@ jobs:
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
-          if ! ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest; then
+          app_id=com.papercache.mobile.preview
+          args=()
+          if [[ "$SIDE_MENU_PREVIEW" == true ]]; then
+            legacy_id=$app_id
+            app_id=com.papercache.mobile.sidemenu.preview
+            args+=(-PpapercacheSideMenuPreview=true)
+            adb install -t "$RUNNER_TEMP/papercache-legacy-fixture.apk"
+            legacy_home=$(adb shell -T run-as "$legacy_id" pwd | tr -d '\r')
+            case "$legacy_home" in /data/user/0/"$legacy_id"|/data/data/"$legacy_id") ;; *) exit 1 ;; esac
+            printf '%s\n' 'Legacy preview fixture only' |
+              adb shell -T "run-as $legacy_id sh -c 'mkdir -p files && cat > files/papercache-legacy-only.txt'"
+            adb install -t app/build/outputs/apk/debug/app-debug.apk
+            adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            old_uid=$(adb shell -T run-as "$legacy_id" id -u | tr -d '\r')
+            new_uid=$(adb shell -T run-as "$app_id" id -u | tr -d '\r')
+            [[ "$old_uid" =~ ^[0-9]+$ && "$new_uid" =~ ^[0-9]+$ && "$old_uid" != "$new_uid" ]]
+            adb shell am instrument -w -e class com.papercache.mobile.PreviewIdentityTest \
+              -e papercachePreviewIsolation 1 -e legacySentinel "$legacy_home/files/papercache-legacy-only.txt" \
+              "$app_id.test/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/papercache-identity.log"
+            cat "$RUNNER_TEMP/papercache-identity.log"
+            tr -d '\r' < "$RUNNER_TEMP/papercache-identity.log" | grep -Fx 'OK (1 test)'
+          fi
+          if ! ./gradlew "${args[@]}" --no-daemon --console=plain :app:connectedDebugAndroidTest; then
             # Gradle truncates instrumented failures to two lines. Print only the test source locations.
             find app/build/outputs/androidTest-results/connected -name '*.xml' \
               -exec grep -hoE '(Notebook(Smoke|Gesture)|SideMenu)Test.kt:[0-9]+' {} + | sort -u || true
@@ -95,11 +151,14 @@ jobs:
           node ../../sync/roundtrip-ci.mjs prepare "$exchange_dir"
           adb install -r -t app/build/outputs/apk/debug/app-debug.apk
           adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          adb shell -T run-as com.papercache.mobile.preview mkdir -p files
-          adb shell -T "run-as com.papercache.mobile.preview sh -c 'cat > files/papercache-roundtrip-in.pc-note.json'" < "$exchange_dir/to-phone.pc-note.json"
+          adb shell -T run-as "$app_id" mkdir -p files
+          adb shell -T "run-as $app_id sh -c 'cat > files/papercache-roundtrip-in.pc-note.json'" < "$exchange_dir/to-phone.pc-note.json"
           adb shell am instrument -w -e class com.papercache.mobile.DesktopRoundTripTest \
-            -e papercacheRoundTrip 1 com.papercache.mobile.preview.test/androidx.test.runner.AndroidJUnitRunner > "$exchange_dir/result.log"
+            -e papercacheRoundTrip 1 "$app_id.test/androidx.test.runner.AndroidJUnitRunner" > "$exchange_dir/result.log"
           cat "$exchange_dir/result.log"
           tr -d '\r' < "$exchange_dir/result.log" | grep -Fx 'OK (1 test)'
-          adb exec-out run-as com.papercache.mobile.preview cat files/papercache-roundtrip-out.pc-note.json > "$exchange_dir/from-phone.pc-note.json"
+          adb exec-out run-as "$app_id" cat files/papercache-roundtrip-out.pc-note.json > "$exchange_dir/from-phone.pc-note.json"
           node ../../sync/roundtrip-ci.mjs verify "$exchange_dir"
+          if [[ "$SIDE_MENU_PREVIEW" == true ]]; then
+            adb shell -T run-as "$legacy_id" cat files/papercache-legacy-only.txt | tr -d '\r' | grep -Fx 'Legacy preview fixture only'
+          fi

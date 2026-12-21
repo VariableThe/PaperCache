@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -83,6 +84,7 @@ fun NoteListScreen(
     onImportBundle: () -> Unit,
 ) {
     val query by vm.searchQuery.collectAsStateWithLifecycle()
+    val isolatedPreview = LocalContext.current.packageName == "com.papercache.mobile.sidemenu.preview"
     val results by vm.searchResults.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     // Keyed lists anchor to their first visible row. Undo can otherwise put
@@ -147,7 +149,12 @@ fun NoteListScreen(
                                 contentDescription = null,
                                 modifier = Modifier.size(24.dp),
                             )
-                            Text("PaperCache")
+                            Column {
+                            Text("PaperCache", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (isolatedPreview) {
+                                Text("SIDE MENU PREVIEW", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                        }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
