@@ -51,11 +51,18 @@ class NotebookGestureTest {
         swipe(percentOffset(from, 0.55f), percentOffset(to, 0.55f), 260)
     }
 
+    // An inset animation can finish after the Compose input target is
+    // reattached. Wait for the on-screen grip before a permitted page swipe.
+    private fun swipeReadyPage(from: Float, to: Float) {
+        rule.hideKeyboardForGestureTest()
+        rule.awaitSideGrip()
+        page.drag(from, to)
+    }
+
     @Test
     fun readEditAndReturnUsingThePageNotTheToolbar() {
         newNote("# Page swipe\n/check Keep the change")
-        rule.awaitSideGrip()
-        page.drag(0.78f, 0.22f)
+        swipeReadyPage(0.78f, 0.22f)
         waitFor("Page swipe")
         rule.onNodeWithContentDescription("Task: Keep the change").performTouchInput {
             down(center)
@@ -63,14 +70,11 @@ class NotebookGestureTest {
         }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Keep the change").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("Task: Keep the change").assertIsOn()
-        rule.hideKeyboardForGestureTest()
-        rule.awaitSideGrip()
-        page.drag(0.22f, 0.78f)
+        swipeReadyPage(0.22f, 0.78f)
         rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Markdown editor").fetchSemanticsNodes().isNotEmpty() }
         editor.assertIsDisplayed()
         rule.onNodeWithText("# Page swipe\n/checked Keep the change").assertIsDisplayed()
-        rule.awaitSideGrip()
-        page.drag(0.22f, 0.78f)
+        swipeReadyPage(0.22f, 0.78f)
         waitFor("# Page swipe")
         val row = rule.onNode(hasTestTag("note-row") and hasText("# Page swipe"))
         row.assertIsDisplayed().drag(0.22f, 0.78f)
@@ -104,12 +108,12 @@ class NotebookGestureTest {
     @Test
     fun previewTaskKeepsTheCursorAfterTheSameText() {
         newNote("/check hello\nsuffix")
-        page.drag(0.78f, 0.22f)
+        swipeReadyPage(0.78f, 0.22f)
         waitFor("hello")
         rule.onNodeWithContentDescription("Task: hello").performClick()
         waitFor("hello")
         rule.onNodeWithContentDescription("Task: hello").assertIsOn()
-        page.drag(0.22f, 0.78f)
+        swipeReadyPage(0.22f, 0.78f)
         editor.performTextInput("!")
         rule.onNodeWithText("/checked hello\nsuffix!").assertIsDisplayed()
     }
@@ -148,25 +152,23 @@ class NotebookGestureTest {
         }
         editor.assertIsDisplayed()
         // A press that was handled as text input may show the IME again.
-        rule.hideKeyboardForGestureTest()
-        rule.awaitSideGrip()
-        page.drag(0.78f, 0.22f)
+        swipeReadyPage(0.78f, 0.22f)
         rule.onNodeWithText("Edit").assertIsDisplayed()
     }
 
     @Test
     fun previewStillScrollsVerticallyAndKeepsItsPlace() {
         newNote((1..120).joinToString("\n") { "Paragraph number $it" })
-        page.drag(0.78f, 0.22f)
+        swipeReadyPage(0.78f, 0.22f)
         waitFor("Paragraph number 1")
         page.performTouchInput {
             swipe(percentOffset(0.35f, 0.85f), percentOffset(0.65f, 0.15f), 450)
         }
         rule.onNodeWithText("Edit").assertIsDisplayed()
         rule.onNodeWithText("Paragraph number 1").assertDoesNotExist()
-        page.drag(0.22f, 0.78f)
+        swipeReadyPage(0.22f, 0.78f)
         editor.assertIsDisplayed()
-        page.drag(0.78f, 0.22f)
+        swipeReadyPage(0.78f, 0.22f)
         rule.waitUntil(5_000) {
             rule.onAllNodes(hasText("Paragraph number ", substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
@@ -176,11 +178,11 @@ class NotebookGestureTest {
     @Test
     fun emptyPagesStillNavigateAndFallbackControlsAreReachable() {
         newNote("")
-        page.drag(0.78f, 0.22f)
+        swipeReadyPage(0.78f, 0.22f)
         rule.onNodeWithText("Nothing to preview yet.").assertIsDisplayed()
-        page.drag(0.22f, 0.78f)
+        swipeReadyPage(0.22f, 0.78f)
         editor.assertIsDisplayed()
-        page.drag(0.22f, 0.78f)
+        swipeReadyPage(0.22f, 0.78f)
         for ((item, tag) in listOf("Trash" to "trash-page", "Recovery drafts" to "recovery-page")) {
             rule.onNodeWithContentDescription("Notebook actions").performClick()
             rule.onNodeWithText(item).performClick()
