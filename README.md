@@ -50,13 +50,7 @@ brew install --cask papercache
 
 **Direct download:** grab the latest `.app` or `.exe` from [Releases](https://github.com/VariableThe/PaperCache/releases).
 
-⚠️ **Note on macOS Gatekeeper ("App is damaged" error)** Because PaperCache is an open-source utility and is not code-signed with a paid Apple Developer ID, macOS will apply a quarantine flag to the application upon manual download, throwing a false "damaged app" warning.
-
-To fix this, simply open your Terminal and run the following command to strip the quarantine flag:
-
-```bash
-xattr -cr /Applications/PaperCache.app
-```
+**macOS first launch:** The published macOS builds of v0.6.2 and v0.6.3 do not have Developer ID signing and notarization. A matching Homebrew checksum verifies the downloaded archive, but it does not make the app trusted by macOS. If Gatekeeper says the app is damaged or cannot verify it, leave it blocked and wait for a properly signed and notarized build. See [Apple's guidance](https://support.apple.com/en-us/102445) and the [macOS release checklist](docs/macos-release.md).
 
 ---
 
@@ -68,7 +62,7 @@ cd PaperCache
 npm ci
 npm --prefix mcp ci --ignore-scripts
 npm run tauri dev # for local development
-npm run tauri build # for production bundling
+npm run tauri build # an unsigned development bundle unless you supply signing configuration
 ```
 
 Built with Tauri, Rust, React, TypeScript, and Vite.
