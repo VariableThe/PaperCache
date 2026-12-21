@@ -2,6 +2,13 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-21 (Desktop release: v0.6.4)
+**Change:** Bump the desktop app and lockfiles to v0.6.4 and add its upgrade note.
+
+**Details/Why:** Ship the guided MCP setup, the tabbed Settings and the whole-bundle macOS signature. No other code changes. This release uses the normal manual workflow.
+
+**Files changed:** Desktop version manifests and locks, `CHANGELOG.md`, `notes/New Features in v0.6.4.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (Homebrew updates follow releases)
 **Change:** Document that the Homebrew tap now finds, verifies and merges new stable releases itself.
 
