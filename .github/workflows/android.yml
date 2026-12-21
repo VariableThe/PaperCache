@@ -43,6 +43,9 @@ jobs:
         run: |
           echo '498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          # Keep Gradle's test/debug signer stable across this job's builds.
+          mkdir -p "$RUNNER_TEMP/papercache-android"
+          echo "ANDROID_USER_HOME=$RUNNER_TEMP/papercache-android" >> "$GITHUB_ENV"
       - name: Verify the shared desktop icon
         run: cmp "../../src-tauri/icons/128x128@2x.png" "app/src/main/res/drawable-nodpi/papercache_desktop_logo.png"
       - name: Build legacy-ID fixture signed by a different temporary signer
@@ -78,22 +81,6 @@ jobs:
             "$aapt" dump badging "$RUNNER_TEMP/papercache-legacy-fixture.apk" | grep -F "package: name='com.papercache.mobile.preview'"
             "$aapt" dump badging "$apk" | grep -F "package: name='com.papercache.mobile.sidemenu.preview'"
           fi
-      - name: Prepare verified preview
-        id: preview
-        run: |
-          name=papercache-android-preview
-          if [[ "$SIDE_MENU_PREVIEW" == true ]]; then name=papercache-android-side-menu-preview; fi
-          mkdir -p "$RUNNER_TEMP/papercache-preview"
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/papercache-preview/$name.apk"
-          cd "$RUNNER_TEMP/papercache-preview"
-          sha256sum "$name.apk" > SHA256SUMS
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: ${{ steps.preview.outputs.name }}
-          path: ${{ runner.temp }}/papercache-preview/
-          if-no-files-found: error
-          retention-days: 7
       - name: Exercise the app and Room on Android 35
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -162,3 +149,21 @@ jobs:
           if [[ "$SIDE_MENU_PREVIEW" == true ]]; then
             adb shell -T run-as "$legacy_id" cat files/papercache-legacy-only.txt | tr -d '\r' | grep -Fx 'Legacy preview fixture only'
           fi
+      - name: Prepare verified preview
+        id: preview
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+          name=papercache-android-preview
+          if [[ "$SIDE_MENU_PREVIEW" == true ]]; then name=papercache-android-side-menu-preview; fi
+          mkdir -p "$RUNNER_TEMP/papercache-preview"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/papercache-preview/$name.apk"
+          cd "$RUNNER_TEMP/papercache-preview"
+          sha256sum "$name.apk" > SHA256SUMS
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.preview.outputs.name }}
+          path: ${{ runner.temp }}/papercache-preview/
+          if-no-files-found: error
+          retention-days: 7
