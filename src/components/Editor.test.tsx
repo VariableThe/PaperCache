@@ -102,6 +102,18 @@ describe('Editor autosave', () => {
     vi.restoreAllMocks()
   })
 
+  it('renders a bare heading and preserves heading-like text inside fenced code', () => {
+    const content = '#\nText\n\n~~~md\n# Not a heading\n~~~\n\n# Next'
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    setNotes([{ ...alpha, content }], 0)
+    const ref = renderEditor()
+    act(() => ref.current!.dispatch({ selection: { anchor: content.length } }))
+    expect(screen.getByText('#', { exact: true })).toBeInTheDocument()
+    expect(screen.getByText(/# Not a heading/)).toBeInTheDocument()
+    expect(consoleError).not.toHaveBeenCalled()
+    expect(useAppStore.getState().notes[0]!.content).toBe(content)
+  })
+
   it('saves an edit once the debounce elapses', () => {
     const ref = renderEditor()
     type(ref, alpha.content.length, ' edited')

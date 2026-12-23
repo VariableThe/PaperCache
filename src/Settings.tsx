@@ -11,6 +11,7 @@ import './Settings.css'
 
 const settingsTabs = [
   ['appearance', 'Appearance'],
+  ['editor', 'Editor'],
   ['shortcuts', 'Shortcuts'],
   ['mcp', 'MCP'],
   ['ai', 'Inline AI'],
@@ -189,6 +190,7 @@ export default function Settings({ onClose }: { onClose?: () => void }) {
     normalizeFontWeight(initialSettings.noteFontWeight)
   )
   const [showRulings, setShowRulings] = useState(initialSettings.showRulings)
+  const [continueChecklists, setContinueChecklists] = useState(initialSettings.continueChecklists)
   const [themePreset, setThemePreset] = useState(initialSettings.themePreset)
   const [bgType, setBgType] = useState<'preset' | 'color' | 'image'>(
     initialSettings.bgType || 'preset'
@@ -230,6 +232,7 @@ export default function Settings({ onClose }: { onClose?: () => void }) {
       noteFontSize,
       noteFontWeight,
       showRulings,
+      continueChecklists,
       themePreset,
       bgType: bgType as 'color' | 'image',
       bgColor,
@@ -432,6 +435,26 @@ export default function Settings({ onClose }: { onClose?: () => void }) {
               </div>
             ))}
           </div>
+        </section>
+
+        <section {...panelProps('editor')}>
+          <div className="settings-section-heading">
+            <h3>Editor</h3>
+            <p>Choose what happens as you write.</p>
+          </div>
+          <div className="setting-group settings-inline">
+            <label htmlFor={`${id}-continue-checklists`}>Continue checklists on Enter</label>
+            <input
+              id={`${id}-continue-checklists`}
+              type="checkbox"
+              checked={continueChecklists}
+              aria-describedby={`${id}-continue-checklists-help`}
+              onChange={(event) => setContinueChecklists(event.target.checked)}
+            />
+          </div>
+          <p id={`${id}-continue-checklists-help`}>
+            Start another unchecked item after a /check or /checked list item.
+          </p>
         </section>
 
         <section {...panelProps('shortcuts')}>

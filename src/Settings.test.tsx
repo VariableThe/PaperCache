@@ -77,6 +77,26 @@ describe('Settings Component', () => {
     })
   })
 
+  it('opts in to checklist continuation and retains the preference across reloads', async () => {
+    await act(async () => {
+      render(<Settings />)
+    })
+    fireEvent.click(screen.getByRole('tab', { name: 'Editor' }))
+    const checkbox = screen.getByRole('checkbox', { name: 'Continue checklists on Enter' })
+    expect(checkbox).not.toBeChecked()
+    fireEvent.click(checkbox)
+    expect(useSettingsStore.getState().continueChecklists).toBe(false)
+    fireEvent.click(screen.getByText('Save Settings'))
+    await waitFor(() => expect(useSettingsStore.getState().continueChecklists).toBe(true))
+    const saved = localStorage.getItem('papercache-settings-store')!
+    await act(async () => {
+      useSettingsStore.setState(useSettingsStore.getInitialState(), true)
+      localStorage.setItem('papercache-settings-store', saved)
+      await useSettingsStore.persist.rehydrate()
+    })
+    expect(useSettingsStore.getState().continueChecklists).toBe(true)
+  })
+
   it('migrates the prior font to both roles and preserves unrelated settings', async () => {
     const fontFamily = FONT_PRESETS[4][0]
     localStorage.setItem(
