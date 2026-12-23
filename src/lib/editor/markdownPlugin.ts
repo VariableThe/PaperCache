@@ -12,7 +12,12 @@ export const markdownPlugin = ViewPlugin.fromClass(
     }
 
     update(update: ViewUpdate) {
-      if (update.docChanged || update.viewportChanged || update.selectionSet) {
+      if (
+        update.docChanged ||
+        update.viewportChanged ||
+        update.selectionSet ||
+        syntaxTree(update.startState) !== syntaxTree(update.state)
+      ) {
         this.decorations = this.buildDeco(update.view)
       }
     }
@@ -77,16 +82,6 @@ export const markdownPlugin = ViewPlugin.fromClass(
           const start = from + match.index + match[1]!.length
           const end = start + 1
           if (!isCursorInMatch(start, end + 1)) {
-            decos.push({ from: start, to: end, deco: Decoration.replace({}) })
-          }
-        }
-
-        // Headings
-        const reHeading = /^#{1,6}\s+/gm
-        while ((match = reHeading.exec(text)) !== null) {
-          const start = from + match.index
-          const end = start + match[0].length
-          if (!isCursorInMatch(start, end)) {
             decos.push({ from: start, to: end, deco: Decoration.replace({}) })
           }
         }
@@ -166,6 +161,19 @@ export const markdownPlugin = ViewPlugin.fromClass(
       // Traverse AST for Markdown syntax
       syntaxTree(view.state).iterate({
         enter: (node: SyntaxNode) => {
+          if (node.type.name.startsWith('ATXHeading')) {
+            const marker = node.node.firstChild
+            if (marker?.name === 'HeaderMark' && marker.from === node.from) {
+              const suffix = view.state.sliceDoc(marker.to, node.to)
+              const spacing = /^[ \t]+/.exec(suffix)?.[0].length ?? 0
+              const end = marker.to + spacing
+              // Do not decorate line breaks or hide the only visible text on a blank heading.
+              if (suffix.trim() && !isCursorInMatch(marker.from, end)) {
+                decos.push({ from: marker.from, to: end, deco: Decoration.replace({}) })
+              }
+            }
+          }
+
           if (node.type.name === 'EmphasisMark' || node.type.name === 'StrongMark') {
             const parent = node.node.parent
             if (parent) {

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **PaperCache MCP:** Browse and open every eligible Markdown note in the selected vault, including subfolders, from a compatible client's resources picker. The existing search tool now finds notes by filename, folder or text, and setup makes it easier to choose the entire vault or a smaller folder.
+- **Desktop editor:** Click the arrow beside a heading to fold its section without changing the note. A fold includes nested headings but stops at the next heading of the same level or higher.
+- **Desktop checklist editing:** Opt in to **Continue checklists on Enter** in Settings → Editor to start a new unchecked item after a /check or /checked bullet. Enter on an empty checklist item exits the list.
+- **Desktop note titles:** Automatically titled notes no longer show Markdown heading markers in the title bar, switcher or graph. The Markdown and any manually named files are unchanged.
 
 ## [v0.6.4] - 2026-12-21
 

@@ -2,6 +2,13 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-23 (Desktop: Markdown organization and checklist editing)
+**Change:** Derive automatic note titles without ATX heading markers, expose heading folding in the editor, and add a disabled-by-default checklist continuation preference.
+
+**Details/Why:** Titles stay readable without changing the original Markdown or named files. Fold ranges follow the parsed Markdown hierarchy and do not treat escaped or fenced examples as headings. Collapsing around the cursor keeps it at the visible fold boundary. Checklist continuation respects Markdown list nesting and leaves normal Enter behavior alone when disabled. The native Android preview uses a separate editor and is not changed.
+
+**Files changed:** Desktop settings and settings store, note title surfaces, CodeMirror extensions and Markdown rendering, regression tests, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (Desktop release: v0.6.4)
 **Change:** Bump the desktop app and lockfiles to v0.6.4 and add its upgrade note.
 
