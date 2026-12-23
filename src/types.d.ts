@@ -10,8 +10,15 @@ export interface UpdateStatusPayload {
   error?: string
 }
 
+export type McpBundleInfo =
+  | { status: 'available'; path: string }
+  | { status: 'appImage' | 'missing' | 'unsupportedPath' }
+
 export interface ElectronAPI {
+  getMcpBundle: () => Promise<McpBundleInfo>
+  chooseMcpFolder: () => Promise<string | null>
   closeWindow: () => Promise<void>
+  /** Resolves to [] only for an empty notebook; rejects if the notebook cannot be read. */
   getNotes: () => Promise<import('./store/useAppStore').Note[]>
   saveNote: (id: string, content: string) => Promise<boolean>
   deleteNote: (id: string) => Promise<boolean>

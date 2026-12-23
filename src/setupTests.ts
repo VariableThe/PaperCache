@@ -62,6 +62,8 @@ if (typeof window !== 'undefined') {
     readNote: vi.fn().mockResolvedValue(''),
     exportNote: vi.fn().mockResolvedValue(true),
     setDialogOpen: vi.fn().mockResolvedValue(undefined),
+    getMcpBundle: vi.fn().mockResolvedValue({ status: 'missing' }),
+    chooseMcpFolder: vi.fn().mockResolvedValue(null),
     quitApp: vi.fn(),
     openExternal: vi.fn(),
     openFile: vi.fn(),

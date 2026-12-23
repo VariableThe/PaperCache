@@ -133,7 +133,9 @@ export function replay(entries) {
       }
       if (
         r.op !== 'upsert' &&
-        (parent.op === 'delete' || (r.op === 'rename' && r.old_path !== parent.path))
+        (parent.op === 'delete' ||
+          (r.op === 'rename' && r.old_path !== parent.path) ||
+          (r.op === 'delete' && r.path !== parent.path))
       ) {
         blocked.push({ kind: 'invalid-path-transition', revision: entry.id, noteId: r.note_id })
         continue

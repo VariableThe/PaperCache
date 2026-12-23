@@ -174,6 +174,8 @@ pub fn run() {
             commands::system::is_hyprland,
             commands::keychain::set_api_key,
             commands::keychain::get_api_key_status,
+            commands::mcp_settings::get_mcp_bundle,
+            commands::mcp_settings::choose_mcp_folder,
             commands::keychain::get_api_key,
             commands::keychain::safe_storage_encrypt,
             commands::keychain::safe_storage_decrypt,

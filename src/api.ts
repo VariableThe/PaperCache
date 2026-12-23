@@ -19,16 +19,10 @@ const onEvent = <T>(name: string, callback: (payload: T) => void) => {
 }
 
 export const tauriApi: ElectronAPI = {
+  getMcpBundle: () => invoke('get_mcp_bundle'),
+  chooseMcpFolder: () => invoke('choose_mcp_folder'),
   // Implemented Phase 2 Commands
-  getNotes: async () => {
-    try {
-      return await invoke('get_notes')
-    } catch (e) {
-      // eslint-disable-next-line no-console
-      console.error('Failed to get notes', e)
-      return []
-    }
-  },
+  getNotes: () => invoke('get_notes'),
   saveNote: (id, content) => invoke('save_note', { id, content }),
   readNote: (id) => invoke('read_note', { id }),
   deleteNote: (id) => invoke('delete_note', { id }),

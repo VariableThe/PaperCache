@@ -1,11 +1,11 @@
 {
   "$schema": "https://schema.tauri.app/2.0.0/tauri.schema.json",
   "productName": "PaperCache",
-  "version": "0.6.1",
+  "version": "0.6.4",
   "identifier": "com.variablethe.papercache",
   "build": {
-    "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build",
+    "beforeDevCommand": "npm run build:mcp && npm run dev",
+    "beforeBuildCommand": "npm run build:mcp && npm run build",
     "devUrl": "http://localhost:5173",
     "frontendDist": "../dist"
   },
@@ -37,7 +37,11 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["../notes/*"]
+    "resources": ["../notes/*", "mcp/papercache-mcp.cjs"],
+    "macOS": {
+      "signingIdentity": "-",
+      "hardenedRuntime": false
+    }
   },
   "plugins": {
     "updater": {

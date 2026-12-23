@@ -114,6 +114,15 @@ test('missing parents and invalid rename path transitions are blocked', (t) => {
   ])
 })
 
+test('a tombstone for a different path cannot delete a note', (t) => {
+  const wrong = revision('delete', { path: 'different.md' })
+  const report = inspectVault(snapshot(t, [rootRev, wrong]))
+  assert.equal(report.status, 'needs-review')
+  assert.equal(report.notes[0].revision, rootRev.id)
+  assert.equal(report.notes[0].tombstone, false)
+  assert.equal(report.problems[0].kind, 'invalid-path-transition')
+})
+
 test('records with wrong names are not accepted and cannot delete notes', (t) => {
   const dir = snapshot(t)
   const recordFile = path.join(dir, '.papercache-sync', 'records', rootRev.id + '.json')

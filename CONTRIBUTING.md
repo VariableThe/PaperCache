@@ -14,6 +14,7 @@ First of all, thank you for considering contributing to PaperCache!
    We strictly use `npm ci` to ensure reproducible builds.
    ```bash
    npm ci
+   npm --prefix mcp ci --ignore-scripts
    ```
 
 3. **Start the Tauri development server:**
@@ -32,7 +33,8 @@ First of all, thank you for considering contributing to PaperCache!
 
 1. Open a release PR that updates the package, Tauri and Cargo versions (including both lockfiles), changelog, audit log and the matching release note.
 2. Review and merge the PR after Linux, macOS and Windows CI passes.
-3. Run the **Release** workflow on main using the exact merged commit SHA and version. Regular merges never publish.
-4. Check that the workflow verified the draft, published the GitHub release and updated the Homebrew cask. Packaging or signature verification failures leave the release unpublished. For a transient failure, retry failed jobs on the same run; do not move an existing tag or upload to a published release.
+3. Run the **Release** workflow on main using the exact merged commit SHA and version. Regular merges do not publish. The reviewed v0.6.3 note addition is a one-time exception: its merge attempts the signed v0.6.3 release through the same verification and packaging gates. Later releases remain manual.
+4. Check that the workflow verified the draft and published the GitHub release. Packaging, signature, or MCP resource verification failures leave it unpublished. The release checks the MCP resource inside the signed macOS updater archive and Debian package without running the installers. For a transient failure, retry failed jobs on the same run; do not move an existing tag or upload to a published release.
+5. The [Homebrew tap](https://github.com/VariableThe/homebrew-tap) checks for new stable releases every six hours. It verifies the archive, opens a cask pull request, test-installs it and merges it if everything passes. Run **Sync releases** there to update sooner.
 
 Thank you for your contributions!

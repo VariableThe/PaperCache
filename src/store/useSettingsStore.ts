@@ -11,6 +11,7 @@ export interface SettingsState {
   noteFontSize: number
   noteFontWeight: number
   showRulings: boolean
+  continueChecklists: boolean
   bgType: 'preset' | 'color' | 'image'
   bgColor: string
   bgImage: string
@@ -38,6 +39,7 @@ export const useSettingsStore = create<SettingsState>()(
       noteFontSize: FONT_SIZE_DEFAULT,
       noteFontWeight: FONT_WEIGHT_DEFAULT,
       showRulings: true,
+      continueChecklists: false,
       bgType: 'color',
       bgColor: '#ffffff',
       bgImage: '',

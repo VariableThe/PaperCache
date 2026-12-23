@@ -28,8 +28,20 @@ jobs:
       - run: npm run build
       - name: Install isolated MCP dependencies
         run: npm --prefix mcp ci --ignore-scripts --no-audit --no-fund
-      - name: Build and test the read-only MCP server
+      - name: Bundle the MCP resource used by desktop installers
+        run: npm run build:mcp
+      - name: Test source and standalone MCP resource with both stdio protocols
+        env:
+          TEST_MCP_BUNDLE: '1'
         run: npm --prefix mcp test
+      - name: Compile and check native MCP Settings on macOS
+        if: startsWith(matrix.os, 'macos')
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib commands::mcp_settings::tests
+      - name: Test starter notes in a temporary vault
+        if: startsWith(matrix.os, 'ubuntu')
+        run: |
+          rustc --edition=2021 --test src-tauri/src/commands/onboarding.rs -o "$RUNNER_TEMP/onboarding-tests"
+          "$RUNNER_TEMP/onboarding-tests"
       - name: Test release gates offline
         if: startsWith(matrix.os, 'ubuntu')
         run: node --test scripts/*.fixtures.mjs

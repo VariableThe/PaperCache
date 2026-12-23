@@ -8,10 +8,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **PaperCache MCP:** Browse and open every eligible Markdown note in the selected vault, including subfolders, from a compatible client's resources picker. The existing search tool now finds notes by filename, folder or text, and setup makes it easier to choose the entire vault or a smaller folder.
+- **Desktop editor:** Click the arrow beside a heading to fold its section without changing the note. A fold includes nested headings but stops at the next heading of the same level or higher.
+- **Desktop checklist editing:** Opt in to **Continue checklists on Enter** in Settings → Editor to start a new unchecked item after a /check or /checked bullet. Enter on an empty checklist item exits the list.
+- **Desktop note titles:** Automatically titled notes no longer show Markdown heading markers in the title bar, switcher or graph. The Markdown and any manually named files are unchanged.
 - Read-only [sync preflight](sync/README.md) for validating and comparing experimental version 1 snapshots before attempting any provider setup.
-- Optional [read-only MCP server](mcp/README.md) for listing, searching and reading Markdown notes in an explicitly selected local folder.
+
+## [v0.6.4] - 2026-12-21
+
+### Added
+- **Desktop Settings:** Set up the bundled read-only PaperCache MCP server for a trusted local client. Choose a dedicated folder, then copy an agent setup prompt, JSON or Codex TOML. PaperCache does not save the setup draft or start the server.
+
+### Changed
+- Desktop Settings now groups Appearance, Shortcuts, MCP, Inline AI and System into keyboard-navigable tabs.
 
 ### Fixed
+- **macOS app signature:** The whole app bundle now has a valid ad hoc signature. Earlier releases signed only the executable, so signature checks rejected the app. PaperCache is still not notarized, so a manual download may still need the `xattr` command in the README.
+
+## [v0.6.3] - 2026-12-21
+
+### Added
+- Desktop bundles now include the [read-only MCP server](mcp/README.md) with its JS dependencies. Configure a trusted client with Node.js 22+ and a specific folder to opt in. Supports MCP 2026-07-28 and older initialization-based clients over stdio.
+
+### Fixed
+- **Desktop note titles:** Clicking away without editing no longer changes a note. Switching notes cancels an unfinished rename. Typing while the first title saves no longer loses text, and save errors are visible.
+- Long titles stay on one line. You can focus the title with the keyboard and confirm a composed character without submitting the rename.
+
+## [v0.6.2] - 2026-12-21
+
+### Added
+- Optional [read-only MCP server](mcp/README.md) for listing, searching and reading Markdown notes in an explicitly selected local folder. Available from source only, not bundled in the desktop app or Homebrew cask.
+
+### Fixed
+- Desktop upgrades keep edited starter notes, command templates and earlier release notes. Reset removes only unchanged bundled guides in the onboarding folder.
+- An unreadable notebook now offers Retry instead of an unsaved blank editor. An empty notebook offers New note and opens it only after it saves.
+- Search and editor actions keep the active note selected when possible, report failed deletions and preserve protected notes. The action menu fits narrow windows.
 - Edits typed right before switching or renaming a note are saved. A note deleted before its pending save is not restored by autosave.
 - Renaming a note to the name of another existing note no longer overwrites that note. The rename is refused and an error explains why.
 
