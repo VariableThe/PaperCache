@@ -61,8 +61,8 @@ function McpSetupForm({ script, onCancel }: { script: string; onCancel: () => vo
       <li>
         <h4>Choose a folder to share</h4>
         <p>
-          Pick a dedicated folder on this computer, not a mounted share. Start with a few
-          non-sensitive Markdown notes.
+          Choose your PaperCache vault to share all its Markdown notes, or select a subfolder to
+          share fewer. Only choose a local folder you want the agent to read.
         </p>
         <div className="mcp-actions">
           <button type="button" disabled={choosing || copying} onClick={() => void chooseFolder()}>
@@ -192,9 +192,9 @@ function McpSetupForm({ script, onCancel }: { script: string; onCancel: () => vo
         <details className="mcp-disclosure">
           <summary>Verify or disconnect</summary>
           <p>
-            Restart the client and check that it discovers <code>list_notes</code>,{' '}
-            <code>search_notes</code> and <code>read_note</code> for <code>papercache</code>. If you
-            want to try a tool, start with a test folder containing only example notes.
+            Restart the client. Look for PaperCache notes in its resources picker. If it only
+            supports tools, try <code>list_notes</code> or <code>search_notes</code> to find notes,
+            and <code>read_note</code> to open one.
           </p>
           <p>
             To disconnect, disable or remove the server entry in that client and restart it. Closing

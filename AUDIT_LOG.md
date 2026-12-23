@@ -1783,3 +1783,10 @@ Add .gitattributes for consistent line endings across platforms
 **Details/Why:**
 
 ---
+
+## 2026-12-23 (MCP: discover notes in the approved vault)
+**Change:** Add standard paginated MCP Resources to the bundled desktop helper and let note searches match a filename or folder as well as body text.
+
+**Details/Why:** Compatible clients can browse and read eligible Markdown notes anywhere in the vault they were configured to use. Existing tool schemas, authorization and stdio startup are unchanged. The Settings chooser starts in an existing PaperCache vault when available, but still waits for a folder selection; nothing is authorized or started automatically. Synthetic tests cover both protocol versions, source and packaged entry points, pagination, and excluded resources.
+
+**Files changed:** `mcp/{README.md,src/index.ts,src/resources.ts,src/vault.ts,test/stdio.fixtures.ts}`, `src/components/McpSettings.tsx`, `src-tauri/src/commands/mcp_settings.rs`, `CHANGELOG.md`, `AUDIT_LOG.md`.

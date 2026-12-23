@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **PaperCache MCP:** Browse and open every eligible Markdown note in the selected vault, including subfolders, from a compatible client's resources picker. The existing search tool now finds notes by filename, folder or text, and setup makes it easier to choose the entire vault or a smaller folder.
+
 ## [v0.6.4] - 2026-12-21
 
 ### Added

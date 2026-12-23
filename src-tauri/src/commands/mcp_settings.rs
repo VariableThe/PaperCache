@@ -99,19 +99,27 @@ pub async fn choose_mcp_folder(
     if state.is_open.swap(true, Ordering::SeqCst) {
         return Err("Close the other PaperCache dialog and try again.");
     }
-    let selected = app
+    let home = dirs::home_dir();
+    let mut picker = app
         .dialog()
         .file()
         .set_title("Choose notes for PaperCache MCP")
-        .set_can_create_directories(false)
-        .blocking_pick_folder();
+        .set_can_create_directories(false);
+    if let Some(home) = home.as_deref() {
+        let vault = home.join(".papercache");
+        if approved_folder(&vault, Some(home)).is_ok() {
+            picker = picker.set_directory(vault);
+        }
+    }
+    // Starting in the existing vault is only a convenience. A user selection is required.
+    let selected = picker.blocking_pick_folder();
     state.is_open.store(false, Ordering::SeqCst);
 
     let Some(selected) = selected else {
         return Ok(None);
     };
     let selected = selected.into_path().map_err(|_| VAULT_FORMAT)?;
-    approved_folder(&selected, dirs::home_dir().as_deref()).map(Some)
+    approved_folder(&selected, home.as_deref()).map(Some)
 }
 
 #[cfg(test)]
