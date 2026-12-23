@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Desktop editor:** Click the arrow beside a heading to fold its section without changing the note. A fold includes nested headings but stops at the next heading of the same level or higher.
 - **Desktop checklist editing:** Opt in to **Continue checklists on Enter** in Settings → Editor to start a new unchecked item after a /check or /checked bullet. Enter on an empty checklist item exits the list.
 - **Desktop note titles:** Automatically titled notes no longer show Markdown heading markers in the title bar, switcher or graph. The Markdown and any manually named files are unchanged.
+- Read-only [sync preflight](sync/README.md) for validating and comparing experimental version 1 snapshots before attempting any provider setup.
 
 ## [v0.6.4] - 2026-12-21
 

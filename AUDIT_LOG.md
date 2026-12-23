@@ -9,6 +9,13 @@ This log tracks all significant changes, updates, and versions in the PaperCache
 
 **Files changed:** Desktop settings and settings store, note title surfaces, CodeMirror extensions and Markdown rendering, regression tests, `CHANGELOG.md`, `AUDIT_LOG.md`.
 
+## 2026-12-21 (Sync: read-only snapshot preflight)
+**Change:** Added a version 1 protocol preview and its wire fixtures from #95. The new CLI replays records, checks the portable note bytes and reports conflicts, incomplete histories and unrelated vault IDs without writes.
+
+**Details/Why:** A missing file, mismatched index, or failed provider must not become an overwrite or deletion. The CLI tests both metadata and actual content against synthetic folder copies. Live synchronization and provider setup are explicitly out of scope. The review added a synthetic regression test for invalid tombstones that name a different path from their parent.
+
+**Files changed:** `sync/`, `docs/sync-protocol.md`, `.github/workflows/sync-preview.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (Desktop release: v0.6.4)
 **Change:** Bump the desktop app and lockfiles to v0.6.4 and add its upgrade note.
 
