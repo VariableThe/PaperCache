@@ -102,6 +102,18 @@ describe('Editor autosave', () => {
     vi.restoreAllMocks()
   })
 
+  it('renders a bare heading and preserves heading-like text inside fenced code', () => {
+    const content = '#\nText\n\n~~~md\n# Not a heading\n~~~\n\n# Next'
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    setNotes([{ ...alpha, content }], 0)
+    const ref = renderEditor()
+    act(() => ref.current!.dispatch({ selection: { anchor: content.length } }))
+    expect(screen.getByText('#', { exact: true })).toBeInTheDocument()
+    expect(screen.getByText(/# Not a heading/)).toBeInTheDocument()
+    expect(consoleError).not.toHaveBeenCalled()
+    expect(useAppStore.getState().notes[0]!.content).toBe(content)
+  })
+
   it('saves an edit once the debounce elapses', () => {
     const ref = renderEditor()
     type(ref, alpha.content.length, ' edited')
@@ -155,6 +167,29 @@ describe('Editor autosave', () => {
     act(() => vi.advanceTimersByTime(1000))
 
     expect(saveNote()).not.toHaveBeenCalledWith('beta.md', expect.anything())
+  })
+
+  it('never overwrites typing with the delayed first title of an empty note', async () => {
+    const blank = { ...fresh, id: '1234.md' }
+    setNotes([blank])
+    const { files, write } = mockDisk()
+    const pending = pauseOperation(write)
+    saveNote().mockImplementationOnce(pending.run)
+    const ref = renderEditor(true)
+    fireEvent.click(screen.getByTitle('Click to rename'))
+    const input = screen.getByDisplayValue('New Note')
+    fireEvent.change(input, { target: { value: 'Plans' } })
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'Enter' })
+    })
+    expect(saveNote()).toHaveBeenCalledWith(blank.id, 'Plans\n\n')
+    expect(screen.getByRole('textbox')).toHaveTextContent('Plans')
+    type(ref, 'Plans\n\n'.length, 'book a train')
+    await act(async () => vi.advanceTimersByTime(500))
+    expect(saveNote()).toHaveBeenCalledTimes(1)
+    await act(async () => pending.release())
+    expect(files.get(blank.id)).toBe('Plans\n\nbook a train')
+    expect(useAppStore.getState().notes[0]?.content).toBe(files.get(blank.id))
   })
 
   it('moves the latest on-disk content when renamed before the debounce', async () => {

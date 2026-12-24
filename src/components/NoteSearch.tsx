@@ -1,6 +1,7 @@
 import { useAppStore, type Note } from '../store/useAppStore'
 import { getFolderColor } from '../utils'
 import { deleteNotes } from '../lib/noteActions'
+import { getAutomaticNoteTitle, hasAutomaticNoteTitle } from '../lib/noteTitle'
 import { useState } from 'react'
 
 export function NoteSearch() {
@@ -26,9 +27,9 @@ export function NoteSearch() {
   if (!showNoteSearch) return null
 
   const getNoteTitle = (n: Note) => {
-    const isAuto = /^\d+\.md$/.test(n.id)
+    const isAuto = hasAutomaticNoteTitle(n.id)
     const fileName = n.id.replace(/\.md$/, '').split('/').pop() || ''
-    return isAuto ? n.content.split('\n')[0]!.trim() || 'New Note' : fileName
+    return isAuto ? getAutomaticNoteTitle(n.content) : fileName
   }
 
   const getNoteTags = (n: Note): string[] => {

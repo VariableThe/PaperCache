@@ -98,6 +98,22 @@ describe('Notebook lifecycle', () => {
     expect(getVersion).toHaveBeenCalledOnce()
   })
 
+  it('discards a title draft when a shortcut opens a different note at the same index', async () => {
+    vi.mocked(window.electronAPI.getNotes).mockResolvedValueOnce([a])
+    render(<App />)
+    fireEvent.click(await screen.findByTitle('Click to rename'))
+    const field = screen.getByDisplayValue(a.id)
+    fireEvent.change(field, { target: { value: 'old draft' } })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: 'n', ctrlKey: true })
+    })
+    expect(screen.queryByDisplayValue('old draft')).not.toBeInTheDocument()
+    expect(screen.getByTitle('Click to rename')).toHaveTextContent('New Note')
+    expect(window.electronAPI.renameNote).not.toHaveBeenCalled()
+    expect(window.electronAPI.saveNote).toHaveBeenCalledExactlyOnceWith(expect.any(String), '')
+    expect(useAppStore.getState().notes[1]).toEqual(a)
+  })
+
   it('reserves distinct names for rapid creates without replacing an existing note', async () => {
     const stamp = 1700000000000
     const existing = { ...a, id: stamp + '.md' }
@@ -136,6 +152,47 @@ describe('Notebook lifecycle', () => {
     const id = useAppStore.getState().notes[0]!.id
     expect(id).toMatch(/^\d+\.md$/)
     expect(window.electronAPI.saveNote).toHaveBeenLastCalledWith(id, '')
+  })
+
+  it('opens desktop Settings from the app shortcut and reaches MCP over keyboard using fixed IPC', async () => {
+    const script = '/Applications/PaperCache.app/Contents/Resources/mcp/papercache-mcp.cjs'
+    const folder = '/tmp/synthetic MCP selection'
+    vi.mocked(window.electronAPI.getNotes).mockResolvedValueOnce([b])
+    vi.mocked(window.electronAPI.getMcpBundle).mockImplementationOnce(tauriApi.getMcpBundle)
+    vi.mocked(window.electronAPI.chooseMcpFolder).mockImplementationOnce(tauriApi.chooseMcpFolder)
+    vi.mocked(invoke)
+      .mockResolvedValueOnce({ status: 'available', path: script })
+      .mockResolvedValueOnce(folder)
+    render(<App />)
+    const editor = await screen.findByRole('textbox')
+    editor.focus()
+    fireEvent.keyDown(editor, { key: 'S', ctrlKey: true, shiftKey: true })
+    const settings = screen.getByRole('dialog', { name: 'Settings' })
+    const appearance = screen.getByRole('tab', { name: 'Appearance' })
+    expect(appearance).toHaveFocus()
+    expect(appearance).toHaveAttribute('aria-selected', 'true')
+    expect(window.electronAPI.getMcpBundle).not.toHaveBeenCalled()
+    fireEvent.keyDown(appearance, { key: 'ArrowRight' })
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Shortcuts' }), { key: 'ArrowRight' })
+    const mcp = screen.getByRole('tab', { name: 'MCP' })
+    expect(mcp).toHaveFocus()
+    expect(mcp).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByText(script)).toBeVisible()
+    expect(invoke).toHaveBeenCalledWith('get_mcp_bundle')
+    fireEvent.click(screen.getByRole('button', { name: 'Set up MCP' }))
+    const pick = screen.getByRole('button', { name: 'Choose folder…' })
+    fireEvent.click(pick)
+    expect(await screen.findByText(folder)).toBeVisible()
+    expect(invoke).toHaveBeenLastCalledWith('choose_mcp_folder')
+    fireEvent.keyDown(pick, { key: 'N', ctrlKey: true })
+    expect(window.electronAPI.saveNote).not.toHaveBeenCalled()
+    const save = screen.getByRole('button', { name: 'Save Settings' })
+    save.focus()
+    fireEvent.keyDown(save, { key: 'Tab' })
+    expect(mcp).toHaveFocus()
+    fireEvent.keyDown(settings, { key: 'Escape' })
+    expect(settings).not.toBeInTheDocument()
+    expect(editor).toHaveFocus()
   })
 
   it('does not remove the active note on a failed editor delete', async () => {

@@ -1,7 +1,7 @@
 name: Android preview
 on:
   pull_request:
-    branches: [main, feat/android-notebook-preview, feat/android-desktop-brand-and-gestures, feat/android-note-exchange-pilot, fix/android-gesture-navigation, feat/android-one-thumb-side-menu]
+    branches: [main]
     paths:
       - 'mobile/android/**'
       - 'sync/**'
@@ -17,7 +17,7 @@ on:
       - 'src-tauri/icons/128x128@2x.png'
       - 'src-tauri/icons/android/**'
 env:
-  INPUT_MENU_PREVIEW: ${{ github.event_name == 'pull_request' && github.head_ref == 'feat/android-isolated-side-menu-preview' }}
+  INPUT_MENU_PREVIEW: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 concurrency:
@@ -180,6 +180,7 @@ jobs:
             # InputDispatcher so gesture navigation and system UI see them too.
             native_nav() {
               local mode="$1" overlay="$2" log="$RUNNER_TEMP/papercache-native-nav-$1.log"
+              echo "Testing native input mode $mode on API 35 ($overlay)"
               adb shell cmd overlay enable-exclusive --user 0 --category "$overlay"
               adb shell cmd overlay list --user 0 android | tr -d '\r' | grep -Fx "[x] $overlay"
               adb shell cmd overlay lookup --user 0 android android:integer/config_navBarInteractionMode | tr -d '\r' | grep -Fx "$mode"

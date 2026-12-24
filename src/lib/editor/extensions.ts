@@ -12,6 +12,9 @@ import { numberPlugin, symbolPlugin, aiPlugin, mathPlugin, decomposedPlugins } f
 import { ghostTextPlugin, acceptGhostTextCommand } from './inlineSuggestion'
 import { useAIStore } from '../../store/useAIStore'
 import { useAppStore } from '../../store/useAppStore'
+import { useSettingsStore } from '../../store/useSettingsStore'
+import { continueChecklist } from './continueChecklist'
+import { headingFoldGutter } from './headingFoldGutter'
 
 export function useEditorExtensions() {
   const { apiBaseUrl, apiModel, aiSystemPrompt } = useAIStore()
@@ -79,6 +82,10 @@ export function useEditorExtensions() {
           {
             key: 'Enter',
             run: (view) => {
+              if (useSettingsStore.getState().continueChecklists && continueChecklist(view)) {
+                return true
+              }
+
               const pos = view.state.selection.main.head
               const line = view.state.doc.lineAt(pos)
               const lineText = line.text.trim()
@@ -208,6 +215,7 @@ export function useEditorExtensions() {
       ),
       search({ top: true }),
       markdown(),
+      headingFoldGutter,
       syntaxHighlighting(mdHighlighting),
       numberPlugin,
       symbolPlugin,

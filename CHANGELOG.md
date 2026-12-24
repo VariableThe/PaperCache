@@ -13,8 +13,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optional Android preview with a local notebook, paper themes, Markdown preview and manual Markdown import/export.
 - Android uses the desktop logo. Swipe across the page to preview Markdown, return to editing or leave a note. Swipe a row to read or reveal actions. Trash and Recovery drafts support swipe-back. Moving a note to Trash still requires a tap. Undo brings the restored note back into view.
 - Android keeps confirmed conflict drafts in a local Recovery drafts screen. Save as copy preserves the existing note and cannot create duplicate recovery copies.
-- Read-only [sync preflight](sync/README.md) for validating and comparing experimental version 1 snapshots before attempting any provider setup.
 - Opt-in [single-note bundles](sync/NOTE-EXCHANGE.md) let Android and the desktop CLI exchange verified Markdown revisions manually; conflicting or stale updates do not overwrite notes.
+- **PaperCache MCP:** Browse and open every eligible Markdown note in the selected vault, including subfolders, from a compatible client's resources picker. The existing search tool now finds notes by filename, folder or text, and setup makes it easier to choose the entire vault or a smaller folder.
+- **Desktop editor:** Click the arrow beside a heading to fold its section without changing the note. A fold includes nested headings but stops at the next heading of the same level or higher.
+- **Desktop checklist editing:** Opt in to **Continue checklists on Enter** in Settings → Editor to start a new unchecked item after a /check or /checked bullet. Enter on an empty checklist item exits the list.
+- **Desktop note titles:** Automatically titled notes no longer show Markdown heading markers in the title bar, switcher or graph. The Markdown and any manually named files are unchanged.
+- Read-only [sync preflight](sync/README.md) for validating and comparing experimental version 1 snapshots before attempting any provider setup.
+
+## [v0.6.4] - 2026-12-21
+
+### Added
+- **Desktop Settings:** Set up the bundled read-only PaperCache MCP server for a trusted local client. Choose a dedicated folder, then copy an agent setup prompt, JSON or Codex TOML. PaperCache does not save the setup draft or start the server.
+
+### Changed
+- Desktop Settings now groups Appearance, Shortcuts, MCP, Inline AI and System into keyboard-navigable tabs.
+
+### Fixed
+- **macOS app signature:** The whole app bundle now has a valid ad hoc signature. Earlier releases signed only the executable, so signature checks rejected the app. PaperCache is still not notarized, so a manual download may still need the `xattr` command in the README.
+
+## [v0.6.3] - 2026-12-21
+
+### Added
+- Desktop bundles now include the [read-only MCP server](mcp/README.md) with its JS dependencies. Configure a trusted client with Node.js 22+ and a specific folder to opt in. Supports MCP 2026-07-28 and older initialization-based clients over stdio.
+
+### Fixed
+- **Desktop note titles:** Clicking away without editing no longer changes a note. Switching notes cancels an unfinished rename. Typing while the first title saves no longer loses text, and save errors are visible.
+- Long titles stay on one line. You can focus the title with the keyboard and confirm a composed character without submitting the rename.
 
 ## [v0.6.2] - 2026-12-21
 

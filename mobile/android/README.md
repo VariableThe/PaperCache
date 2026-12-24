@@ -4,7 +4,7 @@ The offline notebook is derived from the Android portion of [#95](https://github
 
 ## Try it
 
-The **Android preview** GitHub Actions run produces `papercache-android-preview`, a ZIP containing a debug-signed APK and its checksum. The APK needs Android 7.0 or newer. The preview installs as `com.papercache.mobile.preview` beside an existing app, not over it. Each hosted build uses a temporary debug signing key, so Android may refuse to update a previous CI preview. Export your notes before uninstalling any build or clearing its data. Use test notes only.
+The **Android preview** GitHub Actions run on main produces `papercache-android-preview`, a ZIP containing a debug-signed APK and its checksum. The APK needs Android 7.0 or newer. The preview installs as `com.papercache.mobile.preview` beside an existing app, not over it. Each hosted build uses a temporary debug signing key, so Android may refuse to update a previous CI preview. Export your notes before uninstalling any build or clearing its data. Use test notes only.
 
 1. Add a note. Edit it, leave the editor, and reopen it.
 2. Try **Preview** with `# Heading`, `- [ ] Task`, `/check Task` or a fenced code block. Tap a checkbox, then check the original text in **Edit**.
@@ -13,6 +13,8 @@ The **Android preview** GitHub Actions run produces `papercache-android-preview`
 5. Switch Android's system theme between light and dark to try both paper palettes.
 
 ### Side-by-side Input Preview
+
+Android pull requests test the isolated APK in both gesture and three-button navigation modes. The `papercache-android-input-preview` artifact is only uploaded after those checks and the manual note round trip pass.
 
 Install **PaperCache Input Preview** without uninstalling either earlier preview. It uses `com.papercache.mobile.sidemenu.inputpreview`, displays **INPUT PREVIEW · 03** in the notebook, and starts with its own empty notebook. It does not read, overwrite, or migrate notes from another app. Use synthetic notes when testing it. The temporary CI signer is not a stable update channel.
 

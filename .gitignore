@@ -31,6 +31,7 @@ coverage/
 target/
 src-tauri/target/
 src-tauri/gen/
+src-tauri/mcp/papercache-mcp.cjs
 window-state.json
 *.tar.gz
 *.tar.xz

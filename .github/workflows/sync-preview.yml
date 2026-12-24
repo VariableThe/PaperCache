@@ -1,7 +1,7 @@
 name: Sync preview
 on:
   pull_request:
-    branches: [main, feat/android-desktop-brand-and-gestures]
+    branches: [main]
     paths:
       - 'sync/**'
       - 'docs/sync-protocol.md'

@@ -2,6 +2,19 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-23 (Desktop: Markdown organization and checklist editing)
+**Change:** Derive automatic note titles without ATX heading markers, expose heading folding in the editor, and add a disabled-by-default checklist continuation preference.
+
+**Details/Why:** Titles stay readable without changing the original Markdown or named files. Fold ranges follow the parsed Markdown hierarchy and do not treat escaped or fenced examples as headings. Collapsing around the cursor keeps it at the visible fold boundary. Checklist continuation respects Markdown list nesting and leaves normal Enter behavior alone when disabled. The native Android preview uses a separate editor and is not changed.
+
+**Files changed:** Desktop settings and settings store, note title surfaces, CodeMirror extensions and Markdown rendering, regression tests, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+## 2026-12-24 (Android: verify the integrated notebook)
+
+**Change:** Reconcile the Android notebook with the desktop snapshot validator while preserving its invalid-tombstone regression test. Run the isolated input preview on Android pull requests and the regular debug build on main. Check SystemUI readiness before asking Android to handle edge Back.
+
+**Why:** Compose-only touches cannot prove that Android receives the reserved edges. The emulator must register a software navigation bar and pass native gestures from both edges, three-button Back and the synthetic note round trip before CI uploads the test APK.
+
 ## 2026-12-21 (Android: make the side-menu handles actual controls)
 **Change:** Replace the decorative side grips and root-wide gesture detector with two inset, 48dp handle buttons in their own toolbar strip. Tapping an arrow opens the button menu; a pull, scrub and release stays one continuous interaction.
 
@@ -51,13 +64,6 @@ This log tracks all significant changes, updates, and versions in the PaperCache
 
 **Files changed:** `sync/`, `mobile/android/`, `.github/workflows/{android,sync-preview}.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
 
-## 2026-12-21 (Sync: read-only snapshot preflight)
-**Change:** Added a version 1 protocol preview and its wire fixtures from #95. The new CLI replays records, checks the portable note bytes and reports conflicts, incomplete histories and unrelated vault IDs without writes.
-
-**Details/Why:** A missing file, mismatched index, or failed provider must not become an overwrite or deletion. The CLI tests both metadata and actual content against synthetic folder copies. Live synchronization and provider setup are explicitly out of scope.
-
-**Files changed:** `sync/`, `docs/sync-protocol.md`, `.github/workflows/sync-preview.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
-
 ## 2026-12-21 (Android: shared branding and swipe controls)
 **Change:** Use the original desktop mark in the notebook and Android launcher. Swiping the editor title changes mode; swiping a notebook row reveals or hides its actions.
 
@@ -72,6 +78,41 @@ This log tracks all significant changes, updates, and versions in the PaperCache
 
 **Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `README.md`, `CHANGELOG.md`, `AUDIT_LOG.md`.
 
+## 2026-12-21 (Sync: read-only snapshot preflight)
+**Change:** Added a version 1 protocol preview and its wire fixtures from #95. The new CLI replays records, checks the portable note bytes and reports conflicts, incomplete histories and unrelated vault IDs without writes.
+
+**Details/Why:** A missing file, mismatched index, or failed provider must not become an overwrite or deletion. The CLI tests both metadata and actual content against synthetic folder copies. Live synchronization and provider setup are explicitly out of scope. The review added a synthetic regression test for invalid tombstones that name a different path from their parent.
+
+**Files changed:** `sync/`, `docs/sync-protocol.md`, `.github/workflows/sync-preview.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (Desktop release: v0.6.4)
+**Change:** Bump the desktop app and lockfiles to v0.6.4 and add its upgrade note.
+
+**Details/Why:** Ship the guided MCP setup, the tabbed Settings and the whole-bundle macOS signature. No other code changes. This release uses the normal manual workflow.
+
+**Files changed:** Desktop version manifests and locks, `CHANGELOG.md`, `notes/New Features in v0.6.4.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (Homebrew updates follow releases)
+**Change:** Document that the Homebrew tap now finds, verifies and merges new stable releases itself.
+
+**Details/Why:** Cask updates were opened by hand after each release. The release workflow is unchanged.
+
+**Files changed:** `CONTRIBUTING.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (Desktop: Settings and MCP setup)
+**Change:** Organize Settings into navigable categories and add a manual setup guide for the bundled, read-only MCP server.
+
+**Details/Why:** Users can find the installed helper, choose an explicit local folder, and copy exact client instructions or configuration without installing an extra server. The setup checks only the fixed resource and selected folder metadata. It does not read notes, touch credentials, persist paths, edit a client config or start a server. The UI explains how to verify and remove the connection in the chosen client and warns about provider visibility.
+
+**Files changed:** `src/Settings.*`, `src/components/McpSettings.tsx`, `src/lib/mcpSetup.*`, `src/{api.ts,types.d.ts,setupTests.ts,App.test.tsx}`, `src/hooks/useGlobalHotkey.ts`, `src-tauri/src/{lib.rs,commands/mod.rs,commands/mcp_settings.rs}`, `mcp/test/stdio.fixtures.ts`, `.github/workflows/ci.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (macOS: sign the whole app bundle)
+**Change:** Set Tauri's macOS signing identity to `-` so the bundle and its resources get an ad hoc signature. The release workflow now runs a strict `codesign` check on the packaged archive; a failure leaves the release unpublished.
+
+**Details/Why:** Published builds had only the linker's executable signature, with no sealed resources, so `codesign --verify` failed. This needs no Apple account. Hardened Runtime stays off, as in earlier releases; enable it with notarization. This does not replace Developer ID signing or notarization.
+
+**Files changed:** `src-tauri/tauri.conf.json`, `.github/workflows/release.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (v0.6.2 desktop release)
 **Change:** Align all desktop version declarations and lockfiles, and record the reviewed note-preservation fixes in the release notes. Keep desktop release verification intact and move the Homebrew cask change to a separate pull request.
 
@@ -79,12 +120,33 @@ This log tracks all significant changes, updates, and versions in the PaperCache
 
 **Files changed:** `package.json`, `package-lock.json`, `src-tauri/{tauri.conf.json,Cargo.toml,Cargo.lock}`, `.github/workflows/release.yml`, `CONTRIBUTING.md`, `CHANGELOG.md`, `notes/New Features in v0.6.2.md`, `AUDIT_LOG.md`.
 
+## 2026-12-21 (Desktop: protect title edits)
+**Change:** Ignore unchanged titles, discard an unfinished rename on note switch, and write the first title of a blank note through the same autosave queue as the editor. Use a keyboard-accessible title button, keep long titles on one line, and ignore Enter during input composition.
+
+**Details/Why:** Clicking away could insert “New Note” or rename a file after its first line. A slow first-title save could replace subsequent typing, and failed saves only reached the console. Added app, editor and title-bar regression tests for these interactions.
+
+**Files changed:** `src/App.css`, `src/App.test.tsx`, `src/components/{NoteTitleBar.tsx,NoteTitleBar.test.tsx,Editor.test.tsx}`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (Desktop: preserve notes on upgrade, load and delete)
 **Change:** Seed missing starter files without replacing edits. Restrict onboarding cleanup to unchanged bundled guides. Keep the existing IPC commands. Distinguish loading, read failure and empty notebooks; require a successful save before opening a new note. Share confirmed deletion and selection handling across search, tag and editor actions.
 
 **Details/Why:** Upgrades could overwrite customized Markdown, and cleanup could remove unrelated notes. An editable placeholder could lose input, a delayed load could change the selection and partial deletions could leave stale rows. Added temporary-vault Rust tests in Ubuntu CI and frontend regression tests. No change to Android, sync, MCP access, or release versions.
 
 **Files changed:** `src-tauri/src/commands/{fs,mod,onboarding}.rs`, `.github/workflows/ci.yml`, `src/App.*`, `src/api.ts`, `src/types.d.ts`, desktop note storage, hotkeys, search and actions, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (Desktop release: v0.6.3)
+**Change:** Bump the desktop app and lockfiles to v0.6.3 and add its upgrade note. Check the bundled MCP resource inside the signed macOS and Debian artifacts before publishing.
+
+**Details/Why:** Ship the read-only MCP as part of the desktop install while leaving existing v0.6.2 assets and signatures untouched. The versioned release-note addition can trigger this release once; the normal manual path remains available. Archive checks read the exact bundled file without running or installing the download.
+
+**Files changed:** Desktop version manifests and locks, `CHANGELOG.md`, `CONTRIBUTING.md`, `notes/New Features in v0.6.3.md`, `.github/workflows/release.yml`, and the packaged-MCP verifier and fixtures.
+
+## 2026-12-21 (MCP: include the server in desktop packages)
+**Change:** Build the local MCP server and its dependencies into one desktop resource. Run real stdio clients against both the source build and an isolated copy of that resource in CI.
+
+**Details/Why:** Users no longer need a source checkout for MCP. The official TypeScript SDK 2.6.0 supports modern 2026-07-28 requests and legacy initialization. No background process, automatic registration, HTTP listener, write access, vault defaults or changes to published versions.
+
+**Files changed:** `mcp/`, `scripts/bundle-mcp.mjs`, `src-tauri/tauri.conf.json`, `package.json`, `.gitignore`, `.github/workflows/{ci,release}.yml`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `AUDIT_LOG.md`.
 
 ## 2026-12-20 (MCP: optional read-only Markdown access)
 **Change:** Isolated the MCP work from #95 as a standalone stdio package. Require an explicit local vault and expose only bounded list, search and read operations. Added temporary-vault and compiled-client tests to CI.
@@ -1804,3 +1866,10 @@ Add .gitattributes for consistent line endings across platforms
 **Details/Why:**
 
 ---
+
+## 2026-12-23 (MCP: discover notes in the approved vault)
+**Change:** Add standard paginated MCP Resources to the bundled desktop helper and let note searches match a filename or folder as well as body text.
+
+**Details/Why:** Compatible clients can browse and read eligible Markdown notes anywhere in the vault they were configured to use. Existing tool schemas, authorization and stdio startup are unchanged. The Settings chooser starts in an existing PaperCache vault when available, but still waits for a folder selection; nothing is authorized or started automatically. Synthetic tests cover both protocol versions, source and packaged entry points, pagination, and excluded resources.
+
+**Files changed:** `mcp/{README.md,src/index.ts,src/resources.ts,src/vault.ts,test/stdio.fixtures.ts}`, `src/components/McpSettings.tsx`, `src-tauri/src/commands/mcp_settings.rs`, `CHANGELOG.md`, `AUDIT_LOG.md`.

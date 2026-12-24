@@ -47,7 +47,21 @@ body {
 }
 
 .note-title {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
+}
+
+.note-title:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 .note-title:hover {
@@ -161,6 +175,24 @@ body {
   outline: none !important;
   width: 100% !important;
   box-sizing: border-box !important;
+}
+
+.cm-editor .cm-gutters {
+  background: transparent;
+  border: 0;
+  color: var(--text-color);
+}
+
+.cm-editor .cm-foldGutter .cm-gutterElement > span {
+  display: inline-block;
+  min-width: 1.35em;
+  text-align: center;
+  cursor: pointer;
+  opacity: 0.62;
+}
+
+.cm-editor .cm-foldGutter .cm-gutterElement > span:hover {
+  opacity: 1;
 }
 
 .cm-editor .cm-content {
