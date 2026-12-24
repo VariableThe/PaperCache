@@ -51,7 +51,7 @@ fun TrashScreen(vm: NoteViewModel, onBack: () -> Unit) {
                     TrashedRow(
                         note = note,
                         onRestore = { vm.restore(note.noteId) },
-                        onDeleteForever = { vm.hardDelete(note.noteId) },
+                        onDeleteForever = { vm.hardDelete(note.noteId, note.mtime) },
                     )
                 }
             }
