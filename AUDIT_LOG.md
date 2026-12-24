@@ -2,6 +2,12 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-24 (Android: protect edits and Trash on the legacy mobile branch)
+
+**Change:** Serialize path claims across repositories, use conditional saves and avoid replacing an existing note ID. Cancel pending writes only after a successful delete. Permanent deletion requires the same Trash timestamp and a still-deleted row.
+
+**Why:** Concurrent create, rename, restore and save operations could overwrite one another. Stale Trash actions could remove restored notes. The branch-only CI builds the debug app and exercises synthetic repository, autosave and editor tests. No provider is contacted and no build is published.
+
 ## 2026-11-03 (Android: match desktop "Paper Light" aesthetic)
 **Change:** style(android): apply desktop PaperCache colors + JetBrains Mono to the Android app
 
