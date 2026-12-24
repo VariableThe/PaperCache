@@ -19,7 +19,7 @@ class NoteRepository(private val dao: NoteDao) {
      * path-selection + INSERT, and rename/restore conditional UPDATEs.
      * Rename is already atomic on its own (check inside the UPDATE), but it
      * must ALSO be serialized against a concurrent create, whose INSERT is a
-     * plain REPLACE with no path condition — otherwise a rename could slip
+     * plain INSERT with no path condition — otherwise a rename could slip
      * between the create's path selection and its write (both would claim
      * the same free path). Room is a single-process local database, so an
      * in-process mutex plus the conditional DAO writes below is sufficient
@@ -50,7 +50,8 @@ class NoteRepository(private val dao: NoteDao) {
     suspend fun restore(noteId: String, mtime: Long): Boolean =
         pathMutex.withLock { dao.restoreIfFree(noteId, mtime) > 0 }
 
-    suspend fun hardDelete(noteId: String) = dao.hardDelete(noteId)
+    suspend fun hardDelete(noteId: String, trashTime: Long): Boolean =
+        dao.hardDelete(noteId, trashTime) == 1
 
     /**
      * Save a note's content atomically: a single conditional UPDATE that
@@ -88,6 +89,7 @@ class NoteRepository(private val dao: NoteDao) {
     suspend fun renameIfFree(noteId: String, newPath: String, mtime: Long): Boolean =
         pathMutex.withLock {
             val existing = dao.get(noteId) ?: return false
+            if (existing.deleted) return false
             if (existing.path == newPath) return true
             dao.renameIfFree(noteId, newPath, mtime) > 0
         }

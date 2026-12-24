@@ -90,7 +90,8 @@ class FakeNoteDao : NoteDao {
 
     override suspend fun upsert(note: Note) {
         writeGate?.await()
-        write { list -> list.filter { it.noteId != note.noteId } + note }
+        check(find(note.noteId) == null)
+        write { list -> list + note }
     }
 
     override suspend fun softDelete(noteId: String, mtime: Long) {
@@ -114,9 +115,12 @@ class FakeNoteDao : NoteDao {
         return 1
     }
 
-    override suspend fun hardDelete(noteId: String) {
+    override suspend fun hardDelete(noteId: String, trashTime: Long): Int {
         if (failHardDelete) throw RuntimeException("db error")
+        val target = find(noteId) ?: return 0
+        if (!target.deleted || target.mtime != trashTime) return 0
         write { list -> list.filter { it.noteId != noteId } }
+        return 1
     }
 
     /** Test helper: current synthetic state. */
@@ -132,6 +136,17 @@ class NoteRepositoryTest {
 
     private fun note(id: String, path: String, deleted: Boolean = false) =
         Note(noteId = id, path = path, content = "", mtime = 0, deleted = deleted)
+
+    @Test
+    fun duplicateIdentityNeverReplacesOrRestoresAnExistingNote() = runTest {
+        val dao = FakeNoteDao()
+        val repo = NoteRepository(dao)
+        repo.createUntitled("existing", "keep", 1L)
+        repo.softDelete("existing", 2L)
+        assertTrue(runCatching { repo.createUntitled("existing", "replacement", 3L) }.isFailure)
+        assertTrue(repo.get("existing")!!.deleted)
+        assertEquals("keep", repo.get("existing")!!.content)
+    }
 
     @Test
     fun renameIfFreeRefusesAnOccupiedPathAndPreservesBothNotes() = runTest {

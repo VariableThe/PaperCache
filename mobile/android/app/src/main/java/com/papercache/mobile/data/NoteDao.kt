@@ -61,7 +61,7 @@ interface NoteDao {
     @Query("SELECT path FROM notes WHERE deleted = 0")
     suspend fun activePaths(): List<String>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun upsert(note: Note)
 
     @Query("UPDATE notes SET deleted = 1, mtime = :mtime WHERE noteId = :noteId")
@@ -83,6 +83,6 @@ interface NoteDao {
     )
     suspend fun restoreIfFree(noteId: String, mtime: Long): Int
 
-    @Query("DELETE FROM notes WHERE noteId = :noteId")
-    suspend fun hardDelete(noteId: String)
+    @Query("DELETE FROM notes WHERE noteId = :noteId AND deleted = 1 AND mtime = :trashTime")
+    suspend fun hardDelete(noteId: String, trashTime: Long): Int
 }

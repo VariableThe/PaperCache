@@ -169,10 +169,10 @@ class NoteViewModel(private val repo: NoteRepository) : ViewModel() {
         }
     }
 
-    fun hardDelete(noteId: String) {
+    fun hardDelete(noteId: String, trashTime: Long) {
         viewModelScope.launch {
             try {
-                repo.hardDelete(noteId)
+                if (!repo.hardDelete(noteId, trashTime)) return@launch
                 // The permanent delete SUCCEEDED: the queued autosave bytes
                 // go with it (and a save still in flight is a conditional
                 // UPDATE that finds no row — it cannot resurrect the note).

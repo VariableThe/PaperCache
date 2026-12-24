@@ -83,7 +83,8 @@ class NoteViewModelTest {
         advanceUntilIdle() // save in flight, held at the write
 
         // Hard-delete lands while the write is in flight.
-        vm.hardDelete("a")
+        repo.softDelete("a", 13L)
+        vm.hardDelete("a", 13L)
         advanceUntilIdle()
         assertEquals(null, dao.snapshot().firstOrNull { it.noteId == "a" })
 
@@ -92,6 +93,23 @@ class NoteViewModelTest {
 
         // The note must NOT come back from the held write.
         assertEquals(null, dao.snapshot().firstOrNull { it.noteId == "a" })
+    }
+
+    @Test
+    fun oldTrashRowsCannotRemoveRestoredNotesOrCancelTheirWrites() = runTest(mainDispatcher) {
+        seedNote("a", "a.md")
+        val vm = NoteViewModel(repo)
+        repo.softDelete("a", 13L)
+        assertTrue(repo.restore("a", 14L))
+        vm.openNote("a")
+        advanceUntilIdle()
+        vm.onEditorChange("keep me")
+        vm.hardDelete("a", 13L)
+        advanceUntilIdle()
+        assertEquals("keep me", repo.get("a")?.content)
+        repo.softDelete("a", 15L)
+        assertFalse(repo.hardDelete("a", 13L))
+        assertTrue(repo.hardDelete("a", 15L))
     }
 
     @Test
