@@ -1,6 +1,7 @@
 package com.papercache.mobile
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.graphics.Color
 import android.graphics.Rect
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -260,25 +261,87 @@ class NativeSideMenuTest {
         val info = checkNotNull(automation.serviceInfo)
         val originalFlags = info.flags
         info.flags = originalFlags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
-            AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+            AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+            AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
         automation.serviceInfo = info
         try {
+            val nav = rule.runOnIdle {
+                val decor = rule.activity.window.decorView
+                val location = IntArray(2).also(decor::getLocationOnScreen)
+                val bars = checkNotNull(ViewCompat.getRootWindowInsets(decor))
+                    .getInsets(WindowInsetsCompat.Type.navigationBars())
+                check(bars.bottom > 0 && decor.height > decor.width) { "Expected a portrait software navbar" }
+                val bottom = location[1] + decor.height
+                Rect(location[0], bottom - bars.bottom, location[0] + decor.width, bottom)
+            }
             var target: Rect? = null
             rule.waitUntil(5_000) {
                 target = automation.windows.asSequence()
                     .filter { it.type == AccessibilityWindowInfo.TYPE_SYSTEM }
                     .mapNotNull { it.root }
                     .flatMap { it.findAccessibilityNodeInfosByViewId("com.android.systemui:id/back").asSequence() }
-                    .filter { it.isVisibleToUser && it.isEnabled && it.isClickable }
+                    .filter { it.isVisibleToUser && it.isEnabled }
                     .map { node -> Rect().also(node::getBoundsInScreen) }
-                    .firstOrNull { !it.isEmpty }
+                    .firstOrNull { !it.isEmpty && nav.contains(it.centerX(), it.centerY()) }
                 target != null
             }
             val bounds = checkNotNull(target)
             return Offset(bounds.exactCenterX(), bounds.exactCenterY())
+        } catch (missing: ComposeTimeoutException) {
+            // Some API 35 SystemUI builds don't expose a view ID for a navigation
+            // key. Locate the rendered Back triangle instead. Never inject KEYCODE_BACK
+            // or fall back to app coordinates. No image leaves the disposable fixture.
+            return renderedBackCenter()
         } finally {
             info.flags = originalFlags
             automation.serviceInfo = info
+        }
+    }
+
+    private fun renderedBackCenter(): Offset {
+        val bottomInset = rule.runOnIdle {
+            val decor = rule.activity.window.decorView
+            checkNotNull(ViewCompat.getRootWindowInsets(decor))
+                .getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+        }
+        val frame = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        val screenshot = try {
+            checkNotNull(frame.copy(android.graphics.Bitmap.Config.ARGB_8888, false))
+        } finally {
+            frame.recycle()
+        }
+        try {
+            val bottom = screenshot.height
+            val top = bottom - bottomInset
+            val width = screenshot.width
+            check(bottomInset in 20..(bottom / 6) && bottom > width)
+            // Pixel 6, stock English three-button navigation. In the left third of
+            // the system bar the only glyph should be the left-pointing triangle.
+            fun luma(x: Int, y: Int): Int {
+                val c = screenshot.getPixel(x, y)
+                return (Color.red(c) * 3 + Color.green(c) * 6 + Color.blue(c)) / 10
+            }
+            val counts = IntArray(width / 3)
+            val bounds = Rect()
+            for (y in top + bottomInset / 8 until bottom - bottomInset / 8) {
+                val base = luma(width / 30, y)
+                for (x in width / 12 until counts.size) {
+                    if (kotlin.math.abs(luma(x, y) - base) > 80) {
+                        counts[x]++
+                        bounds.union(x, y, x + 1, y + 1)
+                    }
+                }
+            }
+            check(bounds.width() in bottomInset / 6..bottomInset && bounds.height() in bottomInset / 6..bottomInset) {
+                "Could not isolate a system Back glyph: width=${bounds.width()}, height=${bounds.height()}, bar=$bottomInset"
+            }
+            val half = bounds.centerX()
+            val leftMass = (bounds.left until half).sumOf { counts[it] }
+            val rightMass = (half until bounds.right).sumOf { counts[it] }
+            check(leftMass > 0 && rightMass * 2 > leftMass * 3) { "Not a left-facing three-button Back glyph" }
+            return Offset(bounds.exactCenterX(), bounds.exactCenterY())
+        } finally {
+            screenshot.recycle()
         }
     }
 
