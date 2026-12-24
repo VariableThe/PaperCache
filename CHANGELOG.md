@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A separately installable Android Input Preview starts with an independent empty notebook and leaves both earlier previews untouched.
+- Android preview: tap either purple arrow for the side menu, or pull inward from it and keep holding to scrub the menu. Notebook, editor, Search, Trash and Recovery share the same non-destructive controls.
+- Optional Android preview with a local notebook, paper themes, Markdown preview and manual Markdown import/export.
+- Android uses the desktop logo. Swipe across the page to preview Markdown, return to editing or leave a note. Swipe a row to read or reveal actions. Trash and Recovery drafts support swipe-back. Moving a note to Trash still requires a tap. Undo brings the restored note back into view.
+- Android keeps confirmed conflict drafts in a local Recovery drafts screen. Save as copy preserves the existing note and cannot create duplicate recovery copies.
+- Opt-in [single-note bundles](sync/NOTE-EXCHANGE.md) let Android and the desktop CLI exchange verified Markdown revisions manually; conflicting or stale updates do not overwrite notes.
 - **PaperCache MCP:** Browse and open every eligible Markdown note in the selected vault, including subfolders, from a compatible client's resources picker. The existing search tool now finds notes by filename, folder or text, and setup makes it easier to choose the entire vault or a smaller folder.
 - **Desktop editor:** Click the arrow beside a heading to fold its section without changing the note. A fold includes nested headings but stops at the next heading of the same level or higher.
 - **Desktop checklist editing:** Opt in to **Continue checklists on Enter** in Settings → Editor to start a new unchecked item after a /check or /checked bullet. Enter on an empty checklist item exits the list.

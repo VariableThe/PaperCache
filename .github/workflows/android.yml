@@ -1,0 +1,251 @@
+name: Android preview
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'mobile/android/**'
+      - 'sync/**'
+      - '.github/workflows/android.yml'
+      - 'src-tauri/icons/128x128@2x.png'
+      - 'src-tauri/icons/android/**'
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/android/**'
+      - 'sync/**'
+      - '.github/workflows/android.yml'
+      - 'src-tauri/icons/128x128@2x.png'
+      - 'src-tauri/icons/android/**'
+env:
+  INPUT_MENU_PREVIEW: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+concurrency:
+  group: android-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android tests and preview APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: mobile/android
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Verify the Gradle wrapper
+        run: |
+          echo '498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          # Keep Gradle's test/debug signer stable across this job's builds.
+          mkdir -p "$RUNNER_TEMP/papercache-android"
+          echo "ANDROID_USER_HOME=$RUNNER_TEMP/papercache-android" >> "$GITHUB_ENV"
+      - name: Verify the shared desktop icon
+        run: cmp "../../src-tauri/icons/128x128@2x.png" "app/src/main/res/drawable-nodpi/papercache_desktop_logo.png"
+      - name: Build previous preview-ID fixtures with separate temporary signers
+        if: env.INPUT_MENU_PREVIEW == 'true'
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          umask 077
+          fixture() {
+            local name="$1"
+            shift
+            ./gradlew "$@" --no-daemon --console=plain :app:assembleDebug
+            export PAPERCACHE_FIXTURE_PASS="$(openssl rand -hex 16)"
+            local keystore="$RUNNER_TEMP/papercache-$name-fixture.p12"
+            "$JAVA_HOME/bin/keytool" -genkeypair -keyalg RSA -keysize 2048 -validity 1 \
+              -keystore "$keystore" -alias previous-fixture \
+              -storepass:env PAPERCACHE_FIXTURE_PASS -keypass:env PAPERCACHE_FIXTURE_PASS \
+              -dname 'CN=PaperCache emulator fixture'
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+              --ks "$keystore" --ks-key-alias previous-fixture \
+              --ks-pass env:PAPERCACHE_FIXTURE_PASS --key-pass env:PAPERCACHE_FIXTURE_PASS \
+              --out "$RUNNER_TEMP/papercache-$name-fixture.apk" app/build/outputs/apk/debug/app-debug.apk
+            unset PAPERCACHE_FIXTURE_PASS
+          }
+          fixture notebook
+          fixture side-menu -PpapercacheSideMenuPreview=true
+      - name: Build and test
+        run: |
+          set -o pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          args=()
+          if [[ "$INPUT_MENU_PREVIEW" == true ]]; then args+=(-PpapercacheInputPreview=true); fi
+          ./gradlew "${args[@]}" --no-daemon --console=plain :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$signer" verify --verbose --print-certs "$apk"
+          if [[ "$INPUT_MENU_PREVIEW" == true ]]; then
+            notebook_apk="$RUNNER_TEMP/papercache-notebook-fixture.apk"
+            side_apk="$RUNNER_TEMP/papercache-side-menu-fixture.apk"
+            digest_cert() { "$signer" verify --print-certs "$1" | awk '/certificate SHA-256 digest:/ {print $NF}'; }
+            notebook_cert=$(digest_cert "$notebook_apk")
+            side_cert=$(digest_cert "$side_apk")
+            input_cert=$(digest_cert "$apk")
+            for cert in "$notebook_cert" "$side_cert" "$input_cert"; do
+              [[ "$cert" =~ ^[[:xdigit:]]{64}$ ]]
+            done
+            [[ "$notebook_cert" != "$side_cert" && "$notebook_cert" != "$input_cert" && "$side_cert" != "$input_cert" ]]
+            aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+            "$aapt" dump badging "$notebook_apk" | grep -F "package: name='com.papercache.mobile.preview'"
+            "$aapt" dump badging "$side_apk" | grep -F "package: name='com.papercache.mobile.sidemenu.preview'"
+            input_badging=$("$aapt" dump badging "$apk")
+            grep -F "package: name='com.papercache.mobile.sidemenu.inputpreview' versionCode='3' versionName='0.2.0-input-preview'" <<< "$input_badging"
+            grep -Fx "application-label:'PaperCache Input Preview'" <<< "$input_badging"
+          fi
+      - name: Exercise the app and Room on Android 35
+        run: |
+          set -o pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          sdkmanager --install "emulator" "system-images;android-35;google_apis;x86_64"
+          if [ ! -w /dev/kvm ]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          export ANDROID_USER_HOME="$RUNNER_TEMP/papercache-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force --device pixel_6 -n paper_test -p "$ANDROID_AVD_HOME/paper_test.avd" -k "system-images;android-35;google_apis;x86_64"
+          # Generic AVDs may emulate physical navigation keys. Such a device
+          # accepts mode overlays but never starts the SystemUI Back monitor.
+          avd_config="$ANDROID_AVD_HOME/paper_test.avd/config.ini"
+          sed -i '/^hw.mainKeys[[:space:]]*=/d' "$avd_config"
+          echo 'hw.mainKeys=no' >> "$avd_config"
+          test -f "$ANDROID_AVD_HOME/paper_test.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx paper_test
+          avd_log="$RUNNER_TEMP/papercache-avd.log"
+          export ANDROID_SERIAL=emulator-5554
+          "$ANDROID_HOME/emulator/emulator" -avd paper_test -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect >"$avd_log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          if ! timeout 240 bash -c 'adb wait-for-device; while [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" != "1" ]; do sleep 2; done'; then
+            tail -50 "$avd_log"
+            exit 1
+          fi
+          adb shell wm dismiss-keyguard
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          app_id=com.papercache.mobile.preview
+          args=()
+          if [[ "$INPUT_MENU_PREVIEW" == true ]]; then
+            notebook_id="$app_id"
+            side_id=com.papercache.mobile.sidemenu.preview
+            app_id=com.papercache.mobile.sidemenu.inputpreview
+            args+=(-PpapercacheInputPreview=true)
+            sentinel_file=files/papercache-preview-identity.txt
+            install_fixture() {
+              local old_id="$1" fixture_name="$2" marker="$3" fixture_home
+              adb install -t "$RUNNER_TEMP/papercache-$fixture_name-fixture.apk" >&2 || return 1
+              fixture_home=$(adb shell -T run-as "$old_id" pwd | tr -d '\r') || return 1
+              case "$fixture_home" in /data/user/0/"$old_id"|/data/data/"$old_id") ;; *) return 1 ;; esac
+              printf '%s\n' "$marker" |
+                adb shell -T "run-as $old_id sh -c 'mkdir -p files && cat > $sentinel_file'" || return 1
+              printf '%s\n' "$fixture_home/$sentinel_file"
+            }
+            notebook_sentinel=$(install_fixture "$notebook_id" notebook 'Previous notebook fixture only')
+            side_sentinel=$(install_fixture "$side_id" side-menu 'Previous side menu fixture only')
+            adb install -t app/build/outputs/apk/debug/app-debug.apk
+            adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            notebook_uid=$(adb shell -T run-as "$notebook_id" id -u | tr -d '\r')
+            side_uid=$(adb shell -T run-as "$side_id" id -u | tr -d '\r')
+            input_uid=$(adb shell -T run-as "$app_id" id -u | tr -d '\r')
+            for uid in "$notebook_uid" "$side_uid" "$input_uid"; do
+              [[ "$uid" =~ ^[0-9]+$ ]]
+            done
+            [[ "$notebook_uid" != "$side_uid" && "$notebook_uid" != "$input_uid" && "$side_uid" != "$input_uid" ]]
+            adb shell am instrument -w -e class com.papercache.mobile.PreviewIdentityTest \
+              -e papercachePreviewIsolation 1 -e legacySentinel "$notebook_sentinel" -e sideMenuSentinel "$side_sentinel" \
+              "$app_id.test/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/papercache-identity.log"
+            cat "$RUNNER_TEMP/papercache-identity.log"
+            tr -d '\r' < "$RUNNER_TEMP/papercache-identity.log" | grep -Fx 'OK (1 test)'
+          fi
+          if ! ./gradlew "${args[@]}" --no-daemon --console=plain :app:connectedDebugAndroidTest; then
+            # Gradle truncates instrumented failures to two lines. Print only the test source locations.
+            find app/build/outputs/androidTest-results/connected -name '*.xml' \
+              -exec grep -hoE '(Notebook(Smoke|Gesture)|SideMenu)Test.kt:[0-9]+' {} + | sort -u || true
+            exit 1
+          fi
+          # Exchange synthetic files only, through the actual CLI and a fresh debug emulator.
+          exchange_dir=$(mktemp -d "$RUNNER_TEMP/papercache-exchange.XXXXXX")
+          node ../../sync/roundtrip-ci.mjs prepare "$exchange_dir"
+          adb install -r -t app/build/outputs/apk/debug/app-debug.apk
+          adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if [[ "$INPUT_MENU_PREVIEW" == true ]]; then
+            # Both modes are verified in the launched app. Send MotionEvents through
+            # InputDispatcher so gesture navigation and system UI see them too.
+            native_nav() {
+              local mode="$1" overlay="$2" log="$RUNNER_TEMP/papercache-native-nav-$1.log"
+              echo "Testing native input mode $mode on API 35 ($overlay)"
+              adb shell cmd overlay enable-exclusive --user 0 --category "$overlay"
+              adb shell cmd overlay list --user 0 android | tr -d '\r' | grep -Fx "[x] $overlay"
+              adb shell cmd overlay lookup --user 0 android android:integer/config_navBarInteractionMode | tr -d '\r' | grep -Fx "$mode"
+              # Overlay resources can update before SystemUI is listening.
+              # Require an enabled Back monitor before attempting real edge
+              # strokes. Leave the app-level, native Back assertions intact.
+              if [[ "$mode" == 2 ]]; then
+                local ready=false
+                for i in {1..30}; do
+                  if adb shell dumpsys activity service com.android.systemui/.SystemUIService |
+                    tr -d '\r' | awk '
+                      /EdgeBackGestureHandler:/ { block=65; enabled=0; allowed=0; next }
+                      block > 0 {
+                        block--
+                        if ($1=="mIsEnabled=true") enabled=1
+                        if ($1=="mIsBackGestureAllowed=true") allowed=1
+                        if (enabled && allowed) ok=1
+                      }
+                      END { exit !ok }'; then
+                    ready=true
+                    break
+                  fi
+                  sleep 1
+                done
+                if [[ "$ready" != true ]]; then
+                  echo "::error::SystemUI has not enabled the API 35 Back gesture monitor"
+                  exit 1
+                fi
+              fi
+              adb shell am force-stop "$app_id"
+              adb shell am instrument -w -e class com.papercache.mobile.NativeSideMenuTest \
+                -e papercacheNativeNavMode "$mode" "$app_id.test/androidx.test.runner.AndroidJUnitRunner" > "$log"
+              cat "$log"
+              tr -d '\r' < "$log" | grep -Fx 'OK (1 test)'
+            }
+            native_nav 2 com.android.internal.systemui.navbar.gestural
+            native_nav 0 com.android.internal.systemui.navbar.threebutton
+          fi
+          adb shell -T run-as "$app_id" mkdir -p files
+          adb shell -T "run-as $app_id sh -c 'cat > files/papercache-roundtrip-in.pc-note.json'" < "$exchange_dir/to-phone.pc-note.json"
+          adb shell am instrument -w -e class com.papercache.mobile.DesktopRoundTripTest \
+            -e papercacheRoundTrip 1 "$app_id.test/androidx.test.runner.AndroidJUnitRunner" > "$exchange_dir/result.log"
+          cat "$exchange_dir/result.log"
+          tr -d '\r' < "$exchange_dir/result.log" | grep -Fx 'OK (1 test)'
+          adb exec-out run-as "$app_id" cat files/papercache-roundtrip-out.pc-note.json > "$exchange_dir/from-phone.pc-note.json"
+          node ../../sync/roundtrip-ci.mjs verify "$exchange_dir"
+          if [[ "$INPUT_MENU_PREVIEW" == true ]]; then
+            adb shell -T run-as "$notebook_id" cat "$sentinel_file" | tr -d '\r' | grep -Fx 'Previous notebook fixture only'
+            adb shell -T run-as "$side_id" cat "$sentinel_file" | tr -d '\r' | grep -Fx 'Previous side menu fixture only'
+          fi
+      - name: Prepare verified preview
+        id: preview
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+          name=papercache-android-preview
+          if [[ "$INPUT_MENU_PREVIEW" == true ]]; then name=papercache-android-input-preview; fi
+          mkdir -p "$RUNNER_TEMP/papercache-preview"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/papercache-preview/$name.apk"
+          cd "$RUNNER_TEMP/papercache-preview"
+          sha256sum "$name.apk" > SHA256SUMS
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.preview.outputs.name }}
+          path: ${{ runner.temp }}/papercache-preview/
+          if-no-files-found: error
+          retention-days: 7

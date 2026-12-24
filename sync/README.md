@@ -21,3 +21,7 @@ The preflight rebuilds heads from validated records and checks the referenced Ma
 The preview caps the scan at 5,000 directory entries, 8 KiB per record, 1 MiB per note and 64 MiB of checked content. It does not follow symlinks or hard links. These checks are for a trusted snapshot, not an OS sandbox for a live folder under someone else's control.
 
 Live Android/desktop integration, resumable outbox, conflict-copy content retention, assets, and Nextcloud/Drive provider setup remain separate follow-ups. Never use a live provider or an editable synced SQLite file as a test fixture.
+
+For an opt-in exchange of a single Markdown note, see the [note bundle preview](NOTE-EXCHANGE.md).
+
+The [live-sync pilot plan](LIVE-SYNC-PILOT.md) separates transport, explicit opt-in and progressively tested write behavior.

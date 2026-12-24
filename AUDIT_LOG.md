@@ -9,6 +9,75 @@ This log tracks all significant changes, updates, and versions in the PaperCache
 
 **Files changed:** Desktop settings and settings store, note title surfaces, CodeMirror extensions and Markdown rendering, regression tests, `CHANGELOG.md`, `AUDIT_LOG.md`.
 
+## 2026-12-24 (Android: verify the integrated notebook)
+
+**Change:** Reconcile the Android notebook with the desktop snapshot validator while preserving its invalid-tombstone regression test. Run the isolated input preview on Android pull requests and the regular debug build on main. Check SystemUI readiness before asking Android to handle edge Back.
+
+**Why:** Compose-only touches cannot prove that Android receives the reserved edges. The emulator must register a software navigation bar and pass native gestures from both edges, three-button Back and the synthetic note round trip before CI uploads the test APK.
+
+## 2026-12-21 (Android: make the side-menu handles actual controls)
+**Change:** Replace the decorative side grips and root-wide gesture detector with two inset, 48dp handle buttons in their own toolbar strip. Tapping an arrow opens the button menu; a pull, scrub and release stays one continuous interaction.
+
+**Details/Why:** A phone showed both indicators but did not start a swipe. The previous tests injected into the Compose View directly and the permitted start and angle were narrower than the affordance suggested. The actual touch targets now own their local stroke, allow a slow or mildly diagonal start, and stay mounted while the same pointer scrubs. The untouched outer region belongs to Android Back. The application adds no runtime logging, gesture exclusions, or note mutations. The opt-in Input Preview is intentionally a separate install with a distinct launcher and header. CI checks coexistence with two separately signed prior-identity fixtures and verifies their synthetic data stays private and intact.
+
+**Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (Android: discoverable controls throughout the preview)
+**Change:** Show the bilateral pull grips, reuse the safe side menu in Trash and Recovery, and make search clear its local filter after the keyboard closes.
+
+**Details/Why:** The otherwise invisible start rail was only 18dp wide. The visible grips provide a wider target without taking the system Back strip, taps, or vertical scrolling. Page navigation yields to a visible keyboard or active editor selection. Real touch tests include multiple short events during the initial pull, wide grips, a vertical scroll from a grip, and Search/Trash/Recovery.
+
+**Files changed:** `mobile/android/`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (Android: isolated Side Menu preview build)
+**Change:** Add an opt-in debug identity and a visible Side Menu Preview label, leaving the existing debug and release IDs and version strings intact.
+
+**Details/Why:** The previous CI APKs shared a package and version but used different signers. Android will not update across these signers. A separate ID is safer than uninstalling or moving notes. Native CI installs two builds with different signers, verifies their separate UIDs and private scratch data, and exercises the new preview through MainActivity.
+
+**Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (Android: one-thumb side menu)
+**Change:** Add a bilateral pull, hold, scrub and release menu to the notebook and editor, with a button alternative.
+
+**Details/Why:** Reserve Android's Back edges. The app claims only an inward horizontal start just beyond the reserved edge. Vertical scrolling, keyboard input and text selection keep priority. A neutral Cancel slot, reversible pull and detent haptics keep repeated moves intentional; the drawer never deletes, restores or transfers a note.
+
+**Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (Android: page and notebook gestures)
+**Change:** Add one-finger navigation on full note pages and the Trash and Recovery drafts screens. Open Preview directly from a notebook row. Show the action during a swipe and add a short guide to Notebook actions.
+
+**Details/Why:** A title-only swipe missed the area where people read and edit. Page swipes yield to vertical scrolling, selection and composing text. A drag must finish in the intended direction; no gesture confirms a destructive action or a transfer. The emulator exposed a restored row hidden above the keyed viewport. Reveal it only after a successful Undo and a matching Room update, without resetting scroll for ordinary list changes.
+
+**Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (Android: durable recovery drafts)
+**Change:** Show parked conflict drafts under Recovery drafts and store them in the private Android database. Recovery makes a new note only on an explicit request.
+
+**Details/Why:** The recovery entry outlives a snackbar, an original note moving to Trash, and a database reopen. Save copy creates a note and consumes the draft in one database transaction. The receipt records only IDs after recovery, so repeated taps cannot create duplicate copies. Force-stopping before the recovery write commits remains a risk.
+
+**Files changed:** `mobile/android/`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (Sync: portable single-note bundles)
+**Change:** Add a local desktop exchange command and Android document-picker actions to preview, confirm and export one verified revision chain.
+
+**Details/Why:** Exercise a shared wire format without connecting a vault or provider. Android binds the note and its revision checkpoint in one Room transaction. Dirty edits, unrelated paths, divergent histories and stale imports never replace local content. Android editors bind drafts to the body and epoch they observed; if another editor or exchange wins, stale drafts are held for recovery as separate notes. Older Trash confirmations cannot affect a newer Trash entry. The desktop command writes only a new copy at the selected path. No service, runtime connections, deletes, renames or desktop release edits.
+
+**Files changed:** `sync/`, `mobile/android/`, `.github/workflows/{android,sync-preview}.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (Android: shared branding and swipe controls)
+**Change:** Use the original desktop mark in the notebook and Android launcher. Swiping the editor title changes mode; swiping a notebook row reveals or hides its actions.
+
+**Details/Why:** Keep the Android preview recognizable and easy to use one-handed. Gestures are scoped to the title or rows, mirror in right-to-left layouts, and never trash notes. Standard tappable controls remain enabled. Device tests use real touches and check both adaptive icon routes.
+
+**Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
+## 2026-12-21 (Android: offline notebook preview)
+**Change:** Reused the Android portion of #95/#96 on current main. Added an installable debug preview, native light/dark UI, Markdown preview with task toggles and explicit document import/export.
+
+**Details/Why:** Keep the minimal layout without using a synced database. Restoring a note can't revive a stale pending save; permanent deletion requires confirmation and applies only to Trash. A Room migration adds an epoch without replacing existing data. Hosted CI exercises the real app, unit tests, APK signature and the database on a synthetic emulator. Android is not deployed and doesn't connect to a provider.
+
+**Files changed:** `mobile/android/`, `.github/workflows/android.yml`, `README.md`, `CHANGELOG.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-21 (Sync: read-only snapshot preflight)
 **Change:** Added a version 1 protocol preview and its wire fixtures from #95. The new CLI replays records, checks the portable note bytes and reports conflicts, incomplete histories and unrelated vault IDs without writes.
 

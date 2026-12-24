@@ -60,6 +60,12 @@ xattr -cr /Applications/PaperCache.app
 
 ---
 
+## Android preview
+
+The [offline Android notebook](mobile/android/README.md) is available as a test APK from the Android preview workflow. It keeps notes on the phone and can import or export Markdown through the Android file picker. Live sync is not enabled.
+
+---
+
 ## Build from source
 
 ```bash
