@@ -1,10 +1,6 @@
 name: Release
 on:
-  # One-time release on the reviewed v0.6.3 note addition. Later releases
-  # remain manual, and an edit to this note cannot publish another build.
-  push:
-    branches: [main]
-    paths: ['notes/New Features in v0.6.3.md']
+  # Release only after a maintainer dispatches the exact reviewed main commit.
   workflow_dispatch:
     inputs:
       version:
@@ -15,6 +11,10 @@ on:
         description: 'Exact reviewed main commit SHA'
         required: true
         type: string
+      publish:
+        description: 'Publish the coordinated desktop release after all checks (false only verifies macOS)'
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -28,12 +28,118 @@ jobs:
     if: >-
       github.repository == 'VariableThe/PaperCache' &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' ||
-       (github.event_name == 'workflow_dispatch' && inputs.commit == github.sha))
+      github.event_name == 'workflow_dispatch' &&
+      inputs.commit == github.sha
     uses: ./.github/workflows/ci.yml
 
-  stage:
+  macos-release:
     needs: verify
+    runs-on: macos-15
+    timeout-minutes: 90
+    environment: macos-release
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.archive.outputs.artifact }}
+      sha256: ${{ steps.archive.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Require an opted-in Developer ID configuration before staging a release
+        shell: bash
+        env:
+          PAPERCACHE_MACOS_RELEASE_ENABLED: ${{ vars.PAPERCACHE_MACOS_RELEASE_ENABLED }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: node scripts/macos-release.mjs preflight
+      - name: Require the exact release version and Apple Silicon runner
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          plan=$(node scripts/release-plan.mjs)
+          version=$(sed -n 's/^new_version=//p' <<<"$plan")
+          test "$version" = "$EXPECTED_VERSION"
+          test -s "notes/New Features in v${version}.md"
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          toolchain: stable
+      - run: npm ci
+      - name: Install isolated MCP dependencies
+        run: npm --prefix mcp ci --ignore-scripts --no-audit --no-fund
+      - name: Compile the Apple Silicon app with no signing credentials
+        run: npm run tauri -- build --no-bundle --target aarch64-apple-darwin -- --locked
+      - name: Sign with Developer ID, notarize and staple, then sign the Tauri updater
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          RAW_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          updater_key=$(printf '%s' "$RAW_UPDATER_KEY" | python3 -c "import sys, urllib.parse; k = sys.stdin.read().strip(); k = k[:-1] if k.endswith('%') else k; k = urllib.parse.unquote(k) if '%' in k else k; print(k, end='')")
+          test -n "$updater_key"
+          masked_key=${updater_key//%/%25}
+          masked_key=${masked_key//$'\r'/%0D}
+          masked_key=${masked_key//$'\n'/%0A}
+          printf '::add-mask::%s\n' "$masked_key"
+          export TAURI_SIGNING_PRIVATE_KEY="$updater_key"
+          unset RAW_UPDATER_KEY updater_key masked_key
+          npm run tauri -- bundle --bundles app --target aarch64-apple-darwin
+      - name: Validate the exact macOS archive without launching it
+        id: archive
+        shell: bash
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          EXPECTED_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          source="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/PaperCache.app.tar.gz"
+          release_dir="$RUNNER_TEMP/verified-papercache-macos"
+          extracted=$(mktemp -d "$RUNNER_TEMP/papercache-bundle.XXXXXX")
+          mkdir -m 700 "$release_dir"
+          archive="$release_dir/PaperCache_aarch64.app.tar.gz"
+          cp "$source" "$archive"
+          cp "$source.sig" "$archive.sig"
+          tar -xzf "$archive" -C "$extracted"
+          node scripts/macos-release.mjs verify "$extracted/PaperCache.app" "$EXPECTED_VERSION"
+          digest=$(shasum -a 256 "$archive" | cut -d ' ' -f1)
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          {
+            echo "artifact=papercache-notarized-${GITHUB_SHA}-${GITHUB_RUN_ATTEMPT}"
+            echo "sha256=$digest"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: inputs.publish
+        with:
+          name: ${{ steps.archive.outputs.artifact }}
+          path: ${{ runner.temp }}/verified-papercache-macos/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  stage:
+    needs: macos-release
+    if: inputs.publish
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -49,8 +155,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED_VERSION: ${{ github.event_name == 'push' && '0.6.3' || inputs.version }}
-          PUSH_BEFORE: ${{ github.event.before }}
+          EXPECTED_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           plan=$(node scripts/release-plan.mjs)
@@ -58,20 +163,10 @@ jobs:
           new_tag=$(sed -n 's/^new_tag=//p' <<<"$plan")
           release_sha=$(sed -n 's/^release_sha=//p' <<<"$plan")
           needs_tag=$(sed -n 's/^needs_tag=//p' <<<"$plan")
-          build_release=$(sed -n 's/^build_release=//p' <<<"$plan")
           test "$new_version" = "$EXPECTED_VERSION"
-          test "$build_release" = true
           test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$release_sha"
           notes="notes/New Features in v${new_version}.md"
           test -s "$notes"
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            # Require an actual addition in this exact push, not an edit or
-            # a later merge of an already-bumped main.
-            [[ "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ && "$PUSH_BEFORE" != 0000000000000000000000000000000000000000 ]]
-            git fetch --no-tags --depth=1 origin "$PUSH_BEFORE"
-            test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$PUSH_BEFORE"
-            test "$(git diff --name-only --diff-filter=A "$PUSH_BEFORE" "$release_sha" -- "$notes")" = "$notes"
-          fi
 
           # Enumerate matching releases with an authenticated, failure-sensitive API
           # call; a network error must not be mistaken for an absent release.
@@ -107,7 +202,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-22.04, windows-latest]
+        os: [ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -176,7 +271,7 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$unpacked/PaperCache.app"
 
   publish:
-    needs: [stage, package]
+    needs: [macos-release, stage, package]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -185,6 +280,10 @@ jobs:
         with:
           ref: ${{ needs.stage.outputs.sha }}
           persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ needs.macos-release.outputs.artifact }}
+          path: ${{ runner.temp }}/verified-papercache-macos
       - name: Verify draft assets and publish
         shell: bash
         env:
@@ -193,10 +292,19 @@ jobs:
           TAG: ${{ needs.stage.outputs.tag }}
           VERSION: ${{ needs.stage.outputs.version }}
           RELEASE_SHA: ${{ needs.stage.outputs.sha }}
+          MACOS_ARCHIVE_SHA256: ${{ needs.macos-release.outputs.sha256 }}
         run: |
           set -euo pipefail
           git fetch --no-tags origin "refs/tags/$TAG"
           test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$RELEASE_SHA"
+          archive_name=PaperCache_aarch64.app.tar.gz
+          native_archive="$RUNNER_TEMP/verified-papercache-macos/$archive_name"
+          [[ "$MACOS_ARCHIVE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          echo "$MACOS_ARCHIVE_SHA256  $native_archive" | sha256sum -c
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" |
+            jq -e --arg tag "$TAG" '.draft == true and .prerelease == false and .tag_name == $tag' >/dev/null
+          # Only this exact unpublished draft and the archive that passed native macOS checks.
+          gh release upload "$TAG" "$native_archive" "$native_archive.sig" --clobber
           tmp=$(mktemp -d)
           # Jammy does not package minisign. Pin upstream's Linux verifier and its digest.
           curl --fail --location --silent --show-error https://github.com/jedisct1/minisign/releases/download/2.0.0/minisign-2.0.0-linux.tar.gz -o "$tmp/minisign.tar.gz"
@@ -204,6 +312,7 @@ jobs:
           tar -xzf "$tmp/minisign.tar.gz" -C "$tmp" minisign-linux/x86_64/minisign
           minisign="$tmp/minisign-linux/x86_64/minisign"
           gh release download "$TAG" --dir "$tmp" --pattern '*.sig' --pattern '*.tar.gz' --pattern '*.AppImage' --pattern '*.deb' --pattern '*.exe' --pattern '*.msi' --pattern '*.zip'
+          echo "$MACOS_ARCHIVE_SHA256  $tmp/$archive_name" | sha256sum -c
           jq -r '.plugins.updater.pubkey' src-tauri/tauri.conf.json | base64 -d > "$tmp/updater.pub"
           artifacts=(
             PaperCache_aarch64.app.tar.gz
@@ -226,4 +335,10 @@ jobs:
           gh release upload "$TAG" "$tmp/latest.json" --clobber
           gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > "$tmp/release.json"
           node scripts/verify-release-assets.mjs "$tmp" "$TAG" "$VERSION" "$GITHUB_REPOSITORY"
-          gh release edit "$TAG" --draft=false --latest
+          jq -e --arg name "$archive_name" --arg digest "sha256:$MACOS_ARCHIVE_SHA256" \
+            '[.assets[] | select(.name == $name and .state == "uploaded" and .digest == $digest)] | length == 1' \
+            "$tmp/release.json" >/dev/null
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+            -F draft=false -f make_latest=true |
+            jq -e --arg tag "$TAG" '.draft == false and .tag_name == $tag' >/dev/null
+          echo "Published the verified release $TAG."
