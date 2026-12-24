@@ -2,6 +2,12 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-24 (macOS: archive findings for v0.6.2 and v0.6.3)
+
+The [December 21 diagnostic run](https://github.com/VariableThe/PaperCache/actions/runs/50782454132/job/156712018684) on Apple Silicon, macOS 15.8.3, checked the published `PaperCache_aarch64.app.tar.gz` for each version. Both matched their expected lengths, SHA-256 hashes and app metadata. Both lacked an app resource seal and failed strict signature verification and Gatekeeper assessment with the same missing-resources error. Only v0.6.3 included the MCP resource, so the failure predates that addition.
+
+The job succeeded in recording failures, not in passing the apps. Neither bundle was installed or launched. This is not a first-launch test or an assessment of newer releases. The [one-off workflow](https://github.com/VariableThe/PaperCache/blob/06145f919aa774a2c50e9d7ea4fb511dc4d5dfdf/.github/workflows/macos-archive-diagnostics.yml) remains in the diagnostic commit, not in active CI.
+
 ## 2026-12-23 (Desktop: Markdown organization and checklist editing)
 **Change:** Derive automatic note titles without ATX heading markers, expose heading folding in the editor, and add a disabled-by-default checklist continuation preference.
 
