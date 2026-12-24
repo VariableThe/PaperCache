@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
 import { SETTINGS_KEYS, getShortcut } from './lib/settingsKeys'
 import { useAppStore } from './store/useAppStore'
@@ -6,21 +6,103 @@ import { useSettingsStore } from './store/useSettingsStore'
 import { ShortcutInput } from './components/ShortcutInput'
 import { FontPreference } from './components/FontPreference'
 import { fontStack, normalizeFont, normalizeFontSize, normalizeFontWeight } from './lib/fonts'
+import { McpSettings } from './components/McpSettings'
 import './Settings.css'
 
+const settingsTabs = [
+  ['appearance', 'Appearance'],
+  ['editor', 'Editor'],
+  ['shortcuts', 'Shortcuts'],
+  ['mcp', 'MCP'],
+  ['ai', 'Inline AI'],
+  ['system', 'System'],
+] as const
+type SettingsTab = (typeof settingsTabs)[number][0]
+
 export default function Settings({ onClose }: { onClose?: () => void }) {
+  const id = useId()
+  const selectedTabRef = useRef<HTMLButtonElement>(null)
+  const saveSettingsRef = useRef<HTMLButtonElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const [activeTab, setActiveTab] = useState<SettingsTab>('appearance')
+
+  useEffect(() => {
+    const previous = document.activeElement
+    selectedTabRef.current?.focus()
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus()
+    }
+  }, [])
+
+  const changeTab = (name: SettingsTab) => {
+    if (name !== activeTab && contentRef.current) contentRef.current.scrollTop = 0
+    setActiveTab(name)
+  }
+
+  const handleTabKeys = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    const last = settingsTabs.length - 1
+    const target =
+      event.key === 'ArrowRight'
+        ? (index + 1) % settingsTabs.length
+        : event.key === 'ArrowLeft'
+          ? (index + last) % settingsTabs.length
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? last
+              : null
+    if (target === null) return
+    event.preventDefault()
+    event.currentTarget.parentElement
+      ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+      [target]?.focus()
+    changeTab(settingsTabs[target]![0])
+  }
+
+  const handleFocusLoop = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (
+      event.key !== 'Tab' ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      useAppStore.getState().showKeybindsModal
+    )
+      return
+
+    // These are the first and last interactive controls in Settings. Explicit
+    // bounds are independent of collapsed disclosures and hidden panels.
+    const boundary = event.shiftKey ? selectedTabRef.current : saveSettingsRef.current
+    const destination = event.shiftKey ? saveSettingsRef.current : selectedTabRef.current
+    if (boundary && destination && document.activeElement === boundary) {
+      event.preventDefault()
+      destination.focus()
+    }
+  }
+
+  const panelProps = (name: SettingsTab) => ({
+    className: 'settings-panel',
+    role: 'tabpanel',
+    'aria-labelledby': `${id}-${name}-tab`,
+    id: `${id}-${name}-panel`,
+    tabIndex: 0,
+    hidden: activeTab !== name,
+  })
+
   const [apiKey, setApiKey] = useState('')
   const [isApiKeySet, setIsApiKeySet] = useState(false)
   const [updateChecking, setUpdateChecking] = useState(false)
 
   useEffect(() => {
-    window.electronAPI.getApiKeyStatus().then((status) => {
-      setIsApiKeySet(status)
-    })
+    window.electronAPI
+      .getApiKeyStatus()
+      .then(setIsApiKeySet)
+      .catch(() => {})
+  }, [])
 
+  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const isRecordingShortcut = useAppStore.getState().isRecordingShortcut
-      if (e.key === 'Escape' && !e.defaultPrevented && !isRecordingShortcut) {
+      const { isRecordingShortcut, showKeybindsModal } = useAppStore.getState()
+      if (e.key === 'Escape' && !e.defaultPrevented && !isRecordingShortcut && !showKeybindsModal) {
         if (onClose) onClose()
         else window.electronAPI.closeWindow()
       }
@@ -84,7 +166,7 @@ export default function Settings({ onClose }: { onClose?: () => void }) {
     return () => disposeUpdateStatus()
   }, [])
 
-  const [appVersion, setAppVersion] = useState('0.5.7')
+  const [appVersion, setAppVersion] = useState<string | null>(null)
   useEffect(() => {
     getVersion()
       .then((ver) => setAppVersion(ver))
@@ -108,6 +190,7 @@ export default function Settings({ onClose }: { onClose?: () => void }) {
     normalizeFontWeight(initialSettings.noteFontWeight)
   )
   const [showRulings, setShowRulings] = useState(initialSettings.showRulings)
+  const [continueChecklists, setContinueChecklists] = useState(initialSettings.continueChecklists)
   const [themePreset, setThemePreset] = useState(initialSettings.themePreset)
   const [bgType, setBgType] = useState<'preset' | 'color' | 'image'>(
     initialSettings.bgType || 'preset'
@@ -149,6 +232,7 @@ export default function Settings({ onClose }: { onClose?: () => void }) {
       noteFontSize,
       noteFontWeight,
       showRulings,
+      continueChecklists,
       themePreset,
       bgType: bgType as 'color' | 'image',
       bgColor,
@@ -204,55 +288,238 @@ export default function Settings({ onClose }: { onClose?: () => void }) {
   return (
     <div
       className="settings-container"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`${id}-title`}
+      onKeyDownCapture={handleFocusLoop}
       style={
         {
           fontFamily: fontStack(fontFamily),
           fontSize: `${16 * savedInterfaceScale}px`,
           fontWeight: savedInterfaceWeight,
           '--interface-font-scale': savedInterfaceScale,
-          width: '100%',
-          maxWidth: '800px',
-          margin: '0 auto',
         } as React.CSSProperties
       }
     >
-      <div className="settings-header">
-        <h2>Settings</h2>
-      </div>
+      <header className="settings-header">
+        <div className="settings-eyebrow" data-tauri-drag-region>
+          PaperCache
+        </div>
+        <h2 id={`${id}-title`} data-tauri-drag-region>
+          Settings
+        </h2>
+        <div className="settings-tabs" role="tablist" aria-label="Settings categories">
+          {settingsTabs.map(([name, label], index) => (
+            <button
+              key={name}
+              type="button"
+              id={`${id}-${name}-tab`}
+              role="tab"
+              aria-selected={activeTab === name}
+              aria-controls={`${id}-${name}-panel`}
+              ref={activeTab === name ? selectedTabRef : undefined}
+              tabIndex={activeTab === name ? 0 : -1}
+              onClick={() => changeTab(name)}
+              onKeyDown={(event) => handleTabKeys(event, index)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </header>
 
-      <div className="settings-content">
-        <section>
-          <h3>AI Configuration</h3>
+      <div className="settings-content" ref={contentRef}>
+        <section {...panelProps('appearance')}>
+          <div className="settings-section-heading">
+            <h3>Appearance</h3>
+            <p>Set how PaperCache looks. Keep your interface and note type separate.</p>
+          </div>
+          <div className="settings-form-grid">
+            <FontPreference
+              label="Interface font"
+              value={fontFamily}
+              onChange={setFontFamily}
+              size={interfaceFontSize}
+              weight={interfaceFontWeight}
+              onSizeChange={setInterfaceFontSize}
+              onWeightChange={setInterfaceFontWeight}
+            />
+            <FontPreference
+              label="Note content font"
+              value={noteFontFamily}
+              onChange={setNoteFontFamily}
+              size={noteFontSize}
+              weight={noteFontWeight}
+              onSizeChange={setNoteFontSize}
+              onWeightChange={setNoteFontWeight}
+            />
+          </div>
+          <div className="setting-group settings-inline">
+            <label htmlFor={`${id}-rulings`}>Show ruled lines</label>
+            <input
+              id={`${id}-rulings`}
+              type="checkbox"
+              checked={showRulings}
+              onChange={(event) => setShowRulings(event.target.checked)}
+            />
+          </div>
+          <div className="settings-form-grid">
+            <div className="setting-group">
+              <label htmlFor={`${id}-background`}>Background type</label>
+              <select
+                id={`${id}-background`}
+                value={bgType}
+                onChange={(event) => setBgType(event.target.value as typeof bgType)}
+              >
+                <option value="preset">Preset theme</option>
+                <option value="color">Solid color</option>
+                <option value="image">Custom image URL</option>
+              </select>
+            </div>
+            {bgType === 'preset' && (
+              <div className="setting-group">
+                <label htmlFor={`${id}-theme`}>Theme preset</label>
+                <select
+                  id={`${id}-theme`}
+                  value={themePreset}
+                  onChange={(event) => setThemePreset(event.target.value)}
+                >
+                  <option value="paper-light">Paper Light</option>
+                  <option value="grid-dark">Grid Dark</option>
+                  <option value="blueprint">Blueprint</option>
+                </select>
+              </div>
+            )}
+            {bgType === 'color' && (
+              <div className="setting-group color-row">
+                <label htmlFor={`${id}-background-color`}>Background color</label>
+                <input
+                  id={`${id}-background-color`}
+                  type="color"
+                  value={bgColor}
+                  onChange={(event) => setBgColor(event.target.value)}
+                />
+              </div>
+            )}
+            {bgType === 'image' && (
+              <div className="setting-group">
+                <label htmlFor={`${id}-background-url`}>Background image URL</label>
+                <input
+                  id={`${id}-background-url`}
+                  type="text"
+                  value={bgImage}
+                  onChange={(event) => setBgImage(event.target.value)}
+                  placeholder="https://..."
+                />
+              </div>
+            )}
+          </div>
+          <div className="settings-form-grid settings-colors">
+            {(
+              [
+                ['Main text', textColor, setTextColor],
+                ['Numbers', numColor, setNumColor],
+                ['Math symbols', symColor, setSymColor],
+                ['Math results (autofill)', mathColor, setMathColor],
+                ['AI response text', aiColor, setAiColor],
+              ] as const
+            ).map(([label, value, setColor], index) => (
+              <div className="setting-group color-row" key={label}>
+                <label htmlFor={`${id}-color-${index}`}>{label}</label>
+                <input
+                  id={`${id}-color-${index}`}
+                  type="color"
+                  value={value}
+                  onChange={(event) => setColor(event.target.value)}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section {...panelProps('editor')}>
+          <div className="settings-section-heading">
+            <h3>Editor</h3>
+            <p>Choose what happens as you write.</p>
+          </div>
+          <div className="setting-group settings-inline">
+            <label htmlFor={`${id}-continue-checklists`}>Continue checklists on Enter</label>
+            <input
+              id={`${id}-continue-checklists`}
+              type="checkbox"
+              checked={continueChecklists}
+              aria-describedby={`${id}-continue-checklists-help`}
+              onChange={(event) => setContinueChecklists(event.target.checked)}
+            />
+          </div>
+          <p id={`${id}-continue-checklists-help`}>
+            Start another unchecked item after a /check or /checked list item.
+          </p>
+        </section>
+
+        <section {...panelProps('shortcuts')}>
+          <div className="settings-section-heading">
+            <h3>Global Shortcuts</h3>
+            <p>Open PaperCache or start a note from anywhere.</p>
+          </div>
+          {activeTab === 'shortcuts' && (
+            <>
+              <div
+                className="setting-group settings-inline"
+                role="group"
+                aria-labelledby={`${id}-toggle-name`}
+              >
+                <span id={`${id}-toggle-name`}>Toggle app visibility</span>
+                <ShortcutInput value={shortcutToggle} onChange={setShortcutToggle} />
+              </div>
+              <div
+                className="setting-group settings-inline"
+                role="group"
+                aria-labelledby={`${id}-new-note-name`}
+              >
+                <span id={`${id}-new-note-name`}>New note (global)</span>
+                <ShortcutInput value={shortcutNewNote} onChange={setShortcutNewNote} />
+              </div>
+            </>
+          )}
+          <button type="button" onClick={() => useAppStore.getState().setShowKeybindsModal(true)}>
+            All keyboard shortcuts
+          </button>
+        </section>
+
+        <section {...panelProps('mcp')}>{activeTab === 'mcp' && <McpSettings />}</section>
+
+        <section {...panelProps('ai')}>
+          <div className="settings-section-heading">
+            <h3>AI Configuration</h3>
+            <p>These settings apply to inline AI in the editor, not MCP.</p>
+          </div>
           <div className="setting-group">
-            <label>API Key {isApiKeySet ? '✅ (Set)' : ''}</label>
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <label htmlFor={`${id}-api-key`}>API key{isApiKeySet ? ' (set)' : ''}</label>
+            <div className="settings-field-with-action">
               <input
+                id={`${id}-api-key`}
                 type="password"
                 value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
+                onChange={(event) => setApiKey(event.target.value)}
                 placeholder={isApiKeySet ? 'Enter new key to replace existing' : 'sk-...'}
-                style={{ flex: 1 }}
+                autoComplete="off"
               />
               {isApiKeySet && (
                 <button
                   type="button"
                   onClick={async () => {
                     try {
-                      await window.electronAPI.setApiKey('')
-                      setIsApiKeySet(false)
-                      setApiKey('')
-                    } catch (err) {
-                      // eslint-disable-next-line no-console
-                      console.error('Failed to clear key:', err)
+                      const cleared = await window.electronAPI.setApiKey('')
+                      if (cleared) {
+                        setIsApiKeySet(false)
+                        setApiKey('')
+                      }
+                    } catch {
+                      useAppStore
+                        .getState()
+                        .addToast({ message: 'Could not clear the API key.', type: 'error' })
                     }
-                  }}
-                  style={{
-                    padding: '6px 12px',
-                    borderRadius: '4px',
-                    background: 'var(--bg-secondary)',
-                    color: 'var(--text-primary)',
-                    border: '1px solid var(--border-color)',
-                    cursor: 'pointer',
                   }}
                 >
                   Clear Key
@@ -260,294 +527,102 @@ export default function Settings({ onClose }: { onClose?: () => void }) {
               )}
             </div>
           </div>
-
           <div className="setting-group">
-            <label>API Base URL</label>
+            <label htmlFor={`${id}-api-url`}>API base URL</label>
             <input
+              id={`${id}-api-url`}
               type="text"
               value={apiBaseUrl}
-              onChange={(e) => setApiBaseUrl(e.target.value)}
+              onChange={(event) => setApiBaseUrl(event.target.value)}
               placeholder="https://openrouter.ai/api/v1"
             />
           </div>
-
           <div className="setting-group">
-            <label>Model Name</label>
+            <label htmlFor={`${id}-ai-model`}>Model name</label>
             <input
+              id={`${id}-ai-model`}
               type="text"
               value={apiModel}
-              onChange={(e) => setApiModel(e.target.value)}
+              onChange={(event) => setApiModel(event.target.value)}
               placeholder="nvidia/nemotron-3-super-120b-a12b:free"
             />
           </div>
-
           <div className="setting-group">
-            <label>System Prompt (Instructions)</label>
+            <label htmlFor={`${id}-system-prompt`}>System instructions</label>
             <textarea
+              id={`${id}-system-prompt`}
               value={aiSystemPrompt}
-              onChange={(e) => setAiSystemPrompt(e.target.value)}
-              placeholder="e.g. Please provide a short and concise answer."
+              onChange={(event) => setAiSystemPrompt(event.target.value)}
               rows={3}
-              style={{
-                width: '100%',
-                padding: '8px',
-                background: 'rgba(128,128,128,0.1)',
-                border: '1px solid rgba(128,128,128,0.2)',
-                color: 'inherit',
-                borderRadius: '4px',
-                fontFamily: 'inherit',
-                resize: 'vertical',
-                textAlign: 'center',
-              }}
             />
           </div>
         </section>
 
-        <section>
-          <h3>Global Shortcuts</h3>
-          <div className="setting-group color-row">
-            <label>Toggle App Visibility</label>
-            <ShortcutInput value={shortcutToggle} onChange={setShortcutToggle} />
+        <section {...panelProps('system')}>
+          <div className="settings-section-heading">
+            <h3>System</h3>
+            <p>Manage PaperCache startup, updates and support.</p>
           </div>
-          <div className="setting-group color-row">
-            <label>New Note (Global)</label>
-            <ShortcutInput value={shortcutNewNote} onChange={setShortcutNewNote} />
-          </div>
-          <div className="setting-group" style={{ marginTop: '16px', justifyContent: 'center' }}>
-            <button
-              type="button"
-              onClick={() => useAppStore.getState().setShowKeybindsModal(true)}
-              style={{
-                padding: '8px 16px',
-                background: 'rgba(59, 130, 246, 0.15)',
-                border: '1px solid #3b82f6',
-                borderRadius: '6px',
-                color: '#3b82f6',
-                cursor: 'pointer',
-                fontWeight: 500,
-                fontSize: '13px',
-                width: '100%',
-              }}
-            >
-              ⌨️ Open Keybinds Settings Panel
-            </button>
-          </div>
-        </section>
-
-        <section>
-          <h3>System</h3>
-          <div className="setting-group">
-            <label>Launch at Startup</label>
+          <div className="setting-group settings-inline">
+            <label htmlFor={`${id}-startup`}>Launch PaperCache at startup</label>
             <input
+              id={`${id}-startup`}
               type="checkbox"
               checked={launchAtStartup}
-              onChange={(e) => setLaunchAtStartup(e.target.checked)}
-              style={{ width: 'auto', marginRight: 'auto' }}
+              onChange={(event) => setLaunchAtStartup(event.target.checked)}
             />
           </div>
-          <div className="setting-group">
-            <label>Submit a Bug Report</label>
+          <div className="settings-about">
+            <img src="/icon.png" alt="" width={44} height={44} />
+            <div>
+              <h4>PaperCache</h4>
+              <p>{appVersion ? `Version ${appVersion}` : 'Version unavailable'}</p>
+            </div>
+          </div>
+          <div className="settings-system-actions">
             <button
+              type="button"
+              disabled={updateChecking}
+              onClick={() => {
+                setUpdateChecking(true)
+                window.electronAPI.checkForUpdates()
+              }}
+            >
+              {updateChecking ? 'Checking…' : 'Check for Updates'}
+            </button>
+            <button
+              type="button"
               onClick={() =>
                 window.electronAPI.openExternal(
                   'https://github.com/VariableThe/PaperCache/issues/new'
                 )
               }
-              style={{
-                padding: '6px 12px',
-                background: 'rgba(128,128,128,0.1)',
-                border: '1px solid rgba(128,128,128,0.2)',
-                borderRadius: '6px',
-                cursor: 'pointer',
-                color: 'inherit',
-                fontFamily: 'inherit',
-                margin: '0 auto',
-              }}
             >
-              Report Issue on GitHub 🐞
+              Report an issue
             </button>
-          </div>
-        </section>
-
-        <section>
-          <h3>Appearance</h3>
-          <FontPreference
-            label="Interface font"
-            value={fontFamily}
-            onChange={setFontFamily}
-            size={interfaceFontSize}
-            weight={interfaceFontWeight}
-            onSizeChange={setInterfaceFontSize}
-            onWeightChange={setInterfaceFontWeight}
-          />
-          <FontPreference
-            label="Note content font"
-            value={noteFontFamily}
-            onChange={setNoteFontFamily}
-            size={noteFontSize}
-            weight={noteFontWeight}
-            onSizeChange={setNoteFontSize}
-            onWeightChange={setNoteFontWeight}
-          />
-
-          <div className="setting-group">
-            <label>Show Ruled Lines (Grid)</label>
-            <input
-              type="checkbox"
-              checked={showRulings}
-              onChange={(e) => setShowRulings(e.target.checked)}
-              style={{ width: 'auto', marginRight: 'auto' }}
-            />
-          </div>
-
-          <div className="setting-group">
-            <label>Background Type</label>
-            <select
-              value={bgType}
-              onChange={(e) => setBgType(e.target.value as 'preset' | 'color' | 'image')}
+            <button
+              type="button"
+              onClick={() => window.electronAPI.openExternal('https://ko-fi.com/thevariable')}
             >
-              <option value="preset">Preset Theme</option>
-              <option value="color">Solid Color</option>
-              <option value="image">Custom Image URL</option>
-            </select>
-          </div>
-
-          {bgType === 'preset' && (
-            <div className="setting-group">
-              <label>Theme Preset</label>
-              <select value={themePreset} onChange={(e) => setThemePreset(e.target.value)}>
-                <option value="paper-light">Paper Light</option>
-                <option value="grid-dark">Grid Dark</option>
-                <option value="blueprint">Blueprint</option>
-              </select>
-            </div>
-          )}
-
-          {bgType === 'color' && (
-            <div className="setting-group color-row">
-              <label>Background Color</label>
-              <input type="color" value={bgColor} onChange={(e) => setBgColor(e.target.value)} />
-            </div>
-          )}
-
-          {bgType === 'image' && (
-            <div className="setting-group">
-              <label>Background Image URL</label>
-              <input
-                type="text"
-                value={bgImage}
-                onChange={(e) => setBgImage(e.target.value)}
-                placeholder="https://..."
-              />
-            </div>
-          )}
-
-          <div className="setting-group color-row">
-            <label>Main Text</label>
-            <input type="color" value={textColor} onChange={(e) => setTextColor(e.target.value)} />
-          </div>
-
-          <div className="setting-group color-row">
-            <label>Numbers</label>
-            <input type="color" value={numColor} onChange={(e) => setNumColor(e.target.value)} />
-          </div>
-
-          <div className="setting-group color-row">
-            <label>Math Symbols</label>
-            <input type="color" value={symColor} onChange={(e) => setSymColor(e.target.value)} />
-          </div>
-
-          <div className="setting-group color-row">
-            <label>Math Results (Autofill)</label>
-            <input type="color" value={mathColor} onChange={(e) => setMathColor(e.target.value)} />
-          </div>
-
-          <div className="setting-group color-row">
-            <label>AI Response Text</label>
-            <input type="color" value={aiColor} onChange={(e) => setAiColor(e.target.value)} />
-          </div>
-        </section>
-
-        <section>
-          <h3>About</h3>
-          <div style={{ textAlign: 'center', padding: '10px 0' }}>
-            <img
-              src="/icon.png"
-              alt="PaperCache Logo"
-              style={{
-                width: '64px',
-                height: '64px',
-                margin: '0 auto 12px',
-                display: 'block',
-                borderRadius: '12px',
-              }}
-            />
-            <div style={{ fontSize: '16px', fontWeight: 600, marginBottom: '4px' }}>PaperCache</div>
-            <div style={{ fontSize: '13px', color: '#888', marginBottom: '16px' }}>
-              Version {appVersion}
-            </div>
-            <p
-              style={{
-                fontSize: '13px',
-                color: '#ccc',
-                lineHeight: '1.5',
-                maxWidth: '400px',
-                margin: '0 auto 20px',
-              }}
-            >
-              Thank you for using PaperCache! We hope it helps organize your thoughts and boost your
-              daily productivity.
-            </p>
-            <div
-              style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}
-            >
-              <button
-                onClick={() => {
-                  setUpdateChecking(true)
-                  window.electronAPI.checkForUpdates()
-                }}
-                disabled={updateChecking}
-                style={{
-                  padding: '6px 14px',
-                  background: updateChecking ? 'rgba(128,128,128,0.2)' : 'rgba(128,128,128,0.1)',
-                  border: '1px solid rgba(128,128,128,0.2)',
-                  borderRadius: '6px',
-                  cursor: updateChecking ? 'wait' : 'pointer',
-                  color: 'inherit',
-                  fontFamily: 'inherit',
-                  opacity: updateChecking ? 0.7 : 1,
-                }}
-              >
-                {updateChecking ? 'Checking…' : 'Check for Updates'}
-              </button>
-              <button
-                onClick={() => window.electronAPI.openExternal('https://ko-fi.com/thevariable')}
-                style={{
-                  padding: '6px 14px',
-                  background: 'rgba(255,94,91,0.15)',
-                  border: '1px solid rgba(255,94,91,0.3)',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  color: '#ff5e5b',
-                  fontFamily: 'inherit',
-                  fontWeight: 500,
-                }}
-              >
-                Support on Ko-fi ☕
-              </button>
-            </div>
+              Support on Ko-fi
+            </button>
           </div>
         </section>
       </div>
 
       <div className="settings-footer">
-        <button className="quit-btn" onClick={quitApp}>
+        <button type="button" className="settings-quit" onClick={quitApp}>
           Quit
         </button>
-        <button className="close-btn" onClick={closeSettings}>
+        <button type="button" onClick={closeSettings}>
           Close Settings
         </button>
-        <button className="save-btn" onClick={saveSettings}>
+        <button
+          type="button"
+          className="settings-save"
+          ref={saveSettingsRef}
+          onClick={() => void saveSettings()}
+        >
           Save Settings
         </button>
       </div>

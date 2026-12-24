@@ -1,4 +1,5 @@
 import { useLayoutEffect } from 'react'
+import { getAutomaticNoteTitle, hasAutomaticNoteTitle } from '../lib/noteTitle'
 import { flushNoteSave, renameNoteWithAutosave, scheduleNoteSave } from '../lib/noteAutosave'
 import { useAppStore } from '../store/useAppStore'
 
@@ -13,9 +14,9 @@ export function NoteTitleBar() {
 
   const activeNote = notes[currentNoteIndex] || { id: 'note.md', content: '', mtime: 0 }
 
-  const isAutoNamed = /^\d+\.md$/.test(activeNote.id)
+  const isAutoNamed = hasAutomaticNoteTitle(activeNote.id)
   const displayTitle = isAutoNamed
-    ? activeNote.content.split('\n')[0]!.trim() || 'New Note'
+    ? getAutomaticNoteTitle(activeNote.content)
     : activeNote.id.split('/').pop()! || ''
 
   // A shortcut can open a different note without blurring the input, even

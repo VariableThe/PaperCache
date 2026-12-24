@@ -31,7 +31,8 @@ describe('NoteTitleBar rename', () => {
 
   it.each([
     ['', 'New Note'],
-    ['# Work/Notes\nBody', '# Work/Notes'],
+    ['# Work/Notes\nBody', 'Work/Notes'],
+    ['## Project #42\nBody', 'Project #42'],
   ])('leaves an untouched generated title alone on blur: %s', async (content, title) => {
     const generated = { id: '1234.md', content, mtime: 0 }
     useAppStore.setState({ notes: [generated] })
@@ -44,6 +45,14 @@ describe('NoteTitleBar rename', () => {
     expect(window.electronAPI.saveNote).not.toHaveBeenCalled()
     expect(window.electronAPI.renameNote).not.toHaveBeenCalled()
     expect(useAppStore.getState().notes).toEqual([generated])
+  })
+
+  it('keeps a manually named Markdown filename independent of the heading', () => {
+    const manual = { id: '# Manual.md', content: '## Secondary heading', mtime: 0 }
+    useAppStore.setState({ notes: [manual] })
+    render(<NoteTitleBar />)
+    expect(screen.getByRole('button', { name: 'Rename # Manual.md' })).toBeVisible()
+    expect(useAppStore.getState().notes).toEqual([manual])
   })
 
   it('keeps a failed first title in the editor and explains why it is unsaved', async () => {

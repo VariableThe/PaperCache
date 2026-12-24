@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import * as d3 from 'd3-force'
 import type { ForceGraphMethods } from 'react-force-graph-3d'
 import { getFolderColor } from './utils'
+import { getAutomaticNoteTitle, hasAutomaticNoteTitle } from './lib/noteTitle'
 
 const ForceGraph3D = lazy(() => import('react-force-graph-3d'))
 
@@ -158,17 +159,10 @@ export default function GraphView({
 
   const graphData = useMemo(() => {
     const nodes: GraphNode[] = notes.map((n) => {
-      const isAuto = /^\d+\.md$/.test(n.id)
-      let title = n.id.replace(/\.md$/, '')
+      const title = hasAutomaticNoteTitle(n.id)
+        ? getAutomaticNoteTitle(n.content)
+        : n.id.replace(/\.md$/, '')
       const folder = n.id.includes('/') ? n.id.split('/')[0]! : ''
-
-      if (isAuto) {
-        title =
-          n.content
-            .split('\n')[0]!
-            .trim()
-            .replace(/^#+\s*/, '') || 'New Note'
-      }
       const cached = nodePositionsCache.get(n.id)
       return { id: n.id, name: title, val: 1, folder, x: cached?.x, y: cached?.y }
     })

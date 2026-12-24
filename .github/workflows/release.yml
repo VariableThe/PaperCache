@@ -166,6 +166,15 @@ jobs:
           args: -- --locked
           includeUpdaterJson: false
 
+      - name: Check the macOS bundle signature in the packaged archive
+        if: startsWith(matrix.os, 'macos')
+        shell: bash
+        run: |
+          set -euo pipefail
+          unpacked=$(mktemp -d "$RUNNER_TEMP/papercache-signature.XXXXXX")
+          tar -xzf src-tauri/target/release/bundle/macos/PaperCache.app.tar.gz -C "$unpacked"
+          codesign --verify --deep --strict --verbose=2 "$unpacked/PaperCache.app"
+
   publish:
     needs: [stage, package]
     runs-on: ubuntu-22.04
