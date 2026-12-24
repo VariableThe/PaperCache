@@ -17,7 +17,7 @@ on:
       - 'src-tauri/icons/128x128@2x.png'
       - 'src-tauri/icons/android/**'
 env:
-  INPUT_MENU_PREVIEW: ${{ github.event_name == 'pull_request' && github.base_ref == 'feat/android-one-thumb-side-menu' }}
+  INPUT_MENU_PREVIEW: ${{ github.event_name == 'pull_request' && github.head_ref == 'feat/android-isolated-side-menu-preview' }}
 permissions:
   contents: read
 concurrency:
@@ -109,7 +109,12 @@ jobs:
           export ANDROID_USER_HOME="$RUNNER_TEMP/papercache-android"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          printf 'no\n' | avdmanager create avd --force -n paper_test -p "$ANDROID_AVD_HOME/paper_test.avd" -k "system-images;android-35;google_apis;x86_64"
+          printf 'no\n' | avdmanager create avd --force --device pixel_6 -n paper_test -p "$ANDROID_AVD_HOME/paper_test.avd" -k "system-images;android-35;google_apis;x86_64"
+          # Generic AVDs may emulate physical navigation keys. Such a device
+          # accepts mode overlays but never starts the SystemUI Back monitor.
+          avd_config="$ANDROID_AVD_HOME/paper_test.avd/config.ini"
+          sed -i '/^hw.mainKeys[[:space:]]*=/d' "$avd_config"
+          echo 'hw.mainKeys=no' >> "$avd_config"
           test -f "$ANDROID_AVD_HOME/paper_test.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx paper_test
           avd_log="$RUNNER_TEMP/papercache-avd.log"
@@ -121,6 +126,7 @@ jobs:
             tail -50 "$avd_log"
             exit 1
           fi
+          adb shell wm dismiss-keyguard
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
@@ -177,6 +183,32 @@ jobs:
               adb shell cmd overlay enable-exclusive --user 0 --category "$overlay"
               adb shell cmd overlay list --user 0 android | tr -d '\r' | grep -Fx "[x] $overlay"
               adb shell cmd overlay lookup --user 0 android android:integer/config_navBarInteractionMode | tr -d '\r' | grep -Fx "$mode"
+              # Overlay resources can update before SystemUI is listening.
+              # Require an enabled Back monitor before attempting real edge
+              # strokes. Leave the app-level, native Back assertions intact.
+              if [[ "$mode" == 2 ]]; then
+                local ready=false
+                for i in {1..30}; do
+                  if adb shell dumpsys activity service com.android.systemui/.SystemUIService |
+                    tr -d '\r' | awk '
+                      /EdgeBackGestureHandler:/ { block=65; enabled=0; allowed=0; next }
+                      block > 0 {
+                        block--
+                        if ($1=="mIsEnabled=true") enabled=1
+                        if ($1=="mIsBackGestureAllowed=true") allowed=1
+                        if (enabled && allowed) ok=1
+                      }
+                      END { exit !ok }'; then
+                    ready=true
+                    break
+                  fi
+                  sleep 1
+                done
+                if [[ "$ready" != true ]]; then
+                  echo "::error::SystemUI has not enabled the API 35 Back gesture monitor"
+                  exit 1
+                fi
+              fi
               adb shell am force-stop "$app_id"
               adb shell am instrument -w -e class com.papercache.mobile.NativeSideMenuTest \
                 -e papercacheNativeNavMode "$mode" "$app_id.test/androidx.test.runner.AndroidJUnitRunner" > "$log"
