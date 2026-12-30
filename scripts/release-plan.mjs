@@ -17,8 +17,8 @@ function versionOf(path) {
 
 function planRelease() {
   const { GITHUB_EVENT_NAME: event, GITHUB_REF: ref, GITHUB_SHA: expectedSha } = process.env
-  if (!['push', 'workflow_dispatch'].includes(event) || ref !== 'refs/heads/main') {
-    fail('Releases must run from main via push or workflow dispatch.')
+  if (event !== 'workflow_dispatch' || ref !== 'refs/heads/main') {
+    fail('Releases must run from main via manual workflow dispatch.')
   }
 
   const version = versionOf('package.json')
@@ -46,7 +46,6 @@ function planRelease() {
   }
 
   let needsTag = true
-  let buildRelease = true
   if (lookup.status === 0) {
     const refs = new Map()
     for (const line of lookup.stdout.trim().split('\n')) {
@@ -59,13 +58,7 @@ function planRelease() {
     if (!refs.has(tagRef)) fail('Origin returned no exact release tag.')
     needsTag = false
     const tagCommit = refs.get(peeledRef) ?? refs.get(tagRef)
-    if (tagCommit !== sha) {
-      if (event === 'workflow_dispatch') {
-        fail('Existing tag ' + tag + ' points to another commit; refusing to publish under it.')
-      }
-      console.error('Skipping release: ' + tag + ' already points to another commit.')
-      buildRelease = false
-    }
+    if (tagCommit !== sha) fail('Existing tag ' + tag + ' points to another commit; refusing to publish under it.')
   }
 
   return {
@@ -73,7 +66,6 @@ function planRelease() {
     new_tag: tag,
     release_sha: sha,
     needs_tag: needsTag,
-    build_release: buildRelease,
   }
 }
 

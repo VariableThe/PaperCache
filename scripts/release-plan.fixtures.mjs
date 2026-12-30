@@ -48,7 +48,7 @@ function fixture(t) {
   git(repo, 'remote', 'add', 'origin', remote)
   const run = (overrides = {}) => spawnSync(process.execPath, [script], {
     cwd: repo,
-    env: { ...env, GITHUB_REF: mainRef, GITHUB_EVENT_NAME: 'push', GITHUB_SHA: head, ...overrides },
+    env: { ...env, GITHUB_REF: mainRef, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_SHA: head, ...overrides },
     encoding: 'utf8',
   })
   return { repo, remote, earlier, head, git, writeVersion, run }
@@ -66,7 +66,6 @@ test('a missing tag is planned for the exact checkout, never created by the plan
     new_tag: 'v0.5.9',
     release_sha: f.head,
     needs_tag: 'true',
-    build_release: 'true',
   })
   assert.equal(f.git(f.remote, 'tag', '--list'), '')
 })
@@ -77,7 +76,6 @@ test('an annotated tag at this commit allows the exact same build without rewrit
   const planned = values(f.run({ GITHUB_EVENT_NAME: 'workflow_dispatch' }))
   assert.equal(planned.release_sha, f.head)
   assert.equal(planned.needs_tag, 'false')
-  assert.equal(planned.build_release, 'true')
 })
 
 test('a lightweight tag at this commit does not need to be rewritten', (t) => {
@@ -85,18 +83,15 @@ test('a lightweight tag at this commit does not need to be rewritten', (t) => {
   f.git(f.remote, 'tag', 'v0.5.9', f.head)
   const planned = values(f.run())
   assert.equal(planned.needs_tag, 'false')
-  assert.equal(planned.build_release, 'true')
 })
 
-test('a later push with the same package version skips an existing release', (t) => {
+test('a push cannot prepare a release even on the main branch', (t) => {
   const f = fixture(t)
-  f.git(f.remote, 'tag', '-a', 'v0.5.9', f.earlier, '-m', 'Fixture release')
-  const result = f.run()
-  const planned = values(result)
-  assert.equal(planned.needs_tag, 'false')
-  assert.equal(planned.build_release, 'false')
-  assert.match(result.stderr, /Skipping release/)
-  assert.equal(f.git(f.remote, 'rev-parse', 'v0.5.9^{commit}'), f.earlier)
+  const result = f.run({ GITHUB_EVENT_NAME: 'push' })
+  assert.equal(result.status, 1)
+  assert.equal(result.stdout, '')
+  assert.match(result.stderr, /manual workflow dispatch/)
+  assert.equal(f.git(f.remote, 'tag', '--list'), '')
 })
 
 test('manual dispatch on a different commit refuses to use an existing release tag', (t) => {

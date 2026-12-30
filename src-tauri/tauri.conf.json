@@ -29,6 +29,7 @@
   "bundle": {
     "active": true,
     "createUpdaterArtifacts": "v1Compatible",
+    "macOS": { "hardenedRuntime": true },
     "targets": ["nsis", "msi", "appimage", "deb", "app"],
     "icon": [
       "icons/32x32.png",
@@ -37,11 +38,7 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["../notes/*", "mcp/papercache-mcp.cjs"],
-    "macOS": {
-      "signingIdentity": "-",
-      "hardenedRuntime": false
-    }
+    "resources": ["../notes/*", "mcp/papercache-mcp.cjs"]
   },
   "plugins": {
     "updater": {
