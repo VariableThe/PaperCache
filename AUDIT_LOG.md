@@ -2,6 +2,14 @@
 
 This log tracks all significant changes, updates, and versions in the PaperCache project.
 
+## 2026-12-30 (macOS: keep Developer ID signing after merging main)
+
+**Change:** Keep a single `bundle.macOS` block in the Tauri config, with Hardened Runtime on and no built-in signing identity. Remove the ad hoc signature check from the Windows and Linux packaging job, and add an offline check that rejects a duplicate block.
+
+**Details/Why:** Merging main left two `bundle.macOS` keys. Parsers keep the last one, so the merged config used ad hoc signing with Hardened Runtime off. The release job takes the identity from `APPLE_SIGNING_IDENTITY` and runs stricter signature and notarization checks on the final archive. Local builds without that variable no longer get the v0.6.4 ad hoc bundle signature. A credentialed notarization run is still needed.
+
+**Files changed:** `src-tauri/tauri.conf.json`, `.github/workflows/release.yml`, `scripts/macos-release.fixtures.mjs`, `docs/macos-release.md`, `AUDIT_LOG.md`.
+
 ## 2026-12-24 (macOS: archive findings for v0.6.2 and v0.6.3)
 
 The [December 21 diagnostic run](https://github.com/VariableThe/PaperCache/actions/runs/50782454132/job/156712018684) on Apple Silicon, macOS 15.8.3, checked the published `PaperCache_aarch64.app.tar.gz` for each version. Both matched their expected lengths, SHA-256 hashes and app metadata. Both lacked an app resource seal and failed strict signature verification and Gatekeeper assessment with the same missing-resources error. Only v0.6.3 included the MCP resource, so the failure predates that addition.

@@ -1,6 +1,7 @@
 # macOS release checklist
 
-PaperCache v0.6.2 and v0.6.3 predate Developer ID signing and notarization.
+PaperCache v0.6.2 to v0.6.4 predate Developer ID signing and notarization.
+v0.6.4 seals the whole bundle, but only with an ad hoc signature.
 They are not substitutes for a release that macOS accepts on a clean first launch. Homebrew's
 archive checksum and Tauri's updater signature authenticate the downloaded
 bytes; neither signs the app bundle or registers it with Apple's notary service.
@@ -14,6 +15,11 @@ certificate (not an Apple Development or Mac App Store certificate). Use
 [Apple's notarization guidance](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
 and [Tauri's macOS signing guidance](https://v2.tauri.app/distribute/sign/macos/).
 Do not put credential values in the repo, cask, PRs or logs.
+
+`src-tauri/tauri.conf.json` turns on the hardened runtime and deliberately sets no
+`signingIdentity`. Tauri takes the identity from `APPLE_SIGNING_IDENTITY`, which the
+release job requires. Do not add the ad hoc identity `-` back to the config. A local
+build without that variable is not signed for distribution.
 
 Create a GitHub Actions environment named `macos-release`, limit it to the
 protected `main` branch, and configure required reviewers where supported.

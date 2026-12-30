@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { checkMacReleaseConfig, checkSignatureDetails, verifyMacReleaseApp } from './macos-release.mjs'
 
@@ -34,6 +35,16 @@ test('ad hoc, wrong Apple certificate type and mismatched teams cannot be select
     assert.throws(() => checkMacReleaseConfig({ ...config, APPLE_SIGNING_IDENTITY: id }), /Developer ID Application/)
   }
   assert.throws(() => checkMacReleaseConfig({ ...config, APPLE_TEAM_ID: 'SHORT' }), /team ID/)
+})
+
+test('the Tauri config has one macOS block, with hardened runtime and no built-in signing identity', () => {
+  const text = readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')
+  // JSON.parse keeps the last duplicate, so a clean merge can silently restore ad hoc signing.
+  for (const key of ['macOS', 'hardenedRuntime']) {
+    assert.equal(text.match(new RegExp('"' + key + '"\\s*:', 'g'))?.length, 1, key + ' must appear exactly once')
+  }
+  // The identity comes only from APPLE_SIGNING_IDENTITY, which preflight requires.
+  assert.deepEqual(JSON.parse(text).bundle.macOS, { hardenedRuntime: true })
 })
 
 test('the app must carry the expected Developer ID, team, hardened runtime and timestamp', () => {
