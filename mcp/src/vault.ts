@@ -166,8 +166,12 @@ export function openVault(directory: string | undefined) {
         continue
       }
       const match = content.toLowerCase().indexOf(needle)
-      if (match === -1) continue
-      const snippet = content.slice(Math.max(0, match - 40), match + needle.length + 80)
+      // Match the filename/folder even when the words aren't in the note body.
+      if (match === -1 && !note.id.toLowerCase().includes(needle)) continue
+      const snippet =
+        match === -1
+          ? content.slice(0, 120)
+          : content.slice(Math.max(0, match - 40), match + needle.length + 80)
       hits.push({ id: note.id, snippet })
     }
     return { hits, nextOffset: null }

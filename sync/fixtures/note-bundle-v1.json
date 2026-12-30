@@ -1,0 +1,41 @@
+{
+  "bundle_version": 1,
+  "vault": {
+    "format_version": 1,
+    "vault_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "created_at": "2026-01-01T00:00:00.000Z"
+  },
+  "revisions": [
+    {
+      "rev_id": "5825b4d7f454621e0163b8c173f8a53bc861f7d797876ea26c850e0d9e2e9a04",
+      "record": {
+        "format_version": 1,
+        "note_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "parent_rev": null,
+        "op": "upsert",
+        "path": "notes/café.md",
+        "old_path": null,
+        "content_hash": "a55c6639484ca117c7b9af2abaa22ff017c3d7078142fc6bdf5ae2f196f7dde6",
+        "content_length": 25,
+        "device_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "created_at": "2026-01-01T00:00:00.000Z"
+      }
+    },
+    {
+      "rev_id": "89adbee0f609cd0f771bb6ae378333139f659ac163d3ab8be670c86ab8a896ce",
+      "record": {
+        "format_version": 1,
+        "note_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "parent_rev": "5825b4d7f454621e0163b8c173f8a53bc861f7d797876ea26c850e0d9e2e9a04",
+        "op": "upsert",
+        "path": "notes/café.md",
+        "old_path": null,
+        "content_hash": "73b27bafdf07ab172e243d331b5bced859e4b8632b34d023a8c862dba13e05c9",
+        "content_length": 22,
+        "device_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "created_at": "2026-01-02T00:00:00.000Z"
+      }
+    }
+  ],
+  "body": "Peer updated 🖊️\r\n"
+}

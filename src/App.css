@@ -177,6 +177,24 @@ body {
   box-sizing: border-box !important;
 }
 
+.cm-editor .cm-gutters {
+  background: transparent;
+  border: 0;
+  color: var(--text-color);
+}
+
+.cm-editor .cm-foldGutter .cm-gutterElement > span {
+  display: inline-block;
+  min-width: 1.35em;
+  text-align: center;
+  cursor: pointer;
+  opacity: 0.62;
+}
+
+.cm-editor .cm-foldGutter .cm-gutterElement > span:hover {
+  opacity: 1;
+}
+
 .cm-editor .cm-content {
   font-family: var(--note-font-family, var(--font-family));
   font-size: calc(var(--font-size, 16px) * var(--note-font-scale, 1));

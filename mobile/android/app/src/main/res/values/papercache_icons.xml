@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="papercache_icon_background">#300160</color>
+    <item type="mipmap" name="papercache_launcher">@mipmap/ic_launcher</item>
+    <item type="mipmap" name="papercache_launcher_round">@mipmap/ic_launcher_round</item>
+</resources>

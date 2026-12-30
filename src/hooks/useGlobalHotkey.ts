@@ -48,7 +48,7 @@ export function useGlobalHotkey(notesReady: boolean) {
     if (!notesReady) return
     const handleGlobalKeyDown = async (e: KeyboardEvent) => {
       const state = useAppStore.getState()
-      if (state.isRecordingShortcut) return
+      if (state.isRecordingShortcut || state.showSettingsModal || state.showKeybindsModal) return
       // Search handles its own nested menus, including Escape and Cmd/Ctrl+K.
       if (
         state.showNoteSearch &&
@@ -59,10 +59,6 @@ export function useGlobalHotkey(notesReady: boolean) {
       const defaultMod = isHyprland ? 'Alt' : 'CommandOrControl'
 
       if (e.key === 'Escape') {
-        // Dismiss overlays in priority order — highest-level first
-        if (state.showKeybindsModal || state.showSettingsModal) {
-          return // Let their own ESC handlers close them
-        }
         if (state.showMainActionMenu) {
           e.preventDefault()
           e.stopPropagation()

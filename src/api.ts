@@ -19,6 +19,8 @@ const onEvent = <T>(name: string, callback: (payload: T) => void) => {
 }
 
 export const tauriApi: ElectronAPI = {
+  getMcpBundle: () => invoke('get_mcp_bundle'),
+  chooseMcpFolder: () => invoke('choose_mcp_folder'),
   // Implemented Phase 2 Commands
   getNotes: () => invoke('get_notes'),
   saveNote: (id, content) => invoke('save_note', { id, content }),
